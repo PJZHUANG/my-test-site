@@ -133,6 +133,26 @@
         </div>
     </section>
 
+        <!-- 🚀 首页热销商品展示柜 -->
+    <section class="container py-5" style="max-width: 1200px; margin: 0 auto;" data-aos="fade-up">
+        <h2 class="text-center" style="font-size: 2.5rem; margin-bottom: 40px; color: white;">🔥 Hot Components</h2>
+        <div style="display: flex; gap: 30px; justify-content: center; flex-wrap: wrap;">
+            {% for product in featured_products %}
+            <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 20px; padding: 25px; width: 300px; backdrop-filter: blur(10px); transition: transform 0.3s, box-shadow 0.3s; cursor: pointer;" onmouseover="this.style.transform='translateY(-10px)'; this.style.boxShadow='0 15px 30px rgba(0,242,254,0.2)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='none';" onclick="window.location.href='/product/{{ product[0] }}'">
+                
+                <div style="font-size: 14px; color: var(--primary); font-weight: bold; margin-bottom: 10px;">{{ product[2] }}</div>
+                <h4 style="color: white; font-size: 1.2rem; margin-bottom: 15px;">{{ product[1] }}</h4>
+                <div style="font-size: 1.8rem; color: white; font-weight: 800; margin-bottom: 15px;">${{ product[3] }}</div>
+                <div style="color: var(--text-muted); font-size: 14px; margin-bottom: 20px;">In Stock: {{ product[4] }}</div>
+                
+                <a href="/product/{{ product[0] }}" style="display: block; text-align: center; padding: 10px; background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border); color: white; text-decoration: none; border-radius: 10px; font-weight: bold; transition: 0.3s;" onmouseover="this.style.background='var(--primary)'; this.style.color='#000';" onmouseout="this.style.background='rgba(255,255,255,0.1)'; this.style.color='white';">View Details</a>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="text-center" style="text-align: center; margin-top: 40px;">
+            <a href="/shop" style="display: inline-block; padding: 12px 30px; background: transparent; border: 2px solid var(--primary); color: var(--primary); text-decoration: none; border-radius: 30px; font-weight: bold; transition: 0.3s;" onmouseover="this.style.background='var(--primary)'; this.style.color='#000';" onmouseout="this.style.background='transparent'; this.style.color='var(--primary)';">View All Products</a>
+        </div>
+    </section>
     <section id="features" class="features">
         <div class="feature-card" data-aos="fade-up" data-aos-delay="100">
             <div class="feature-icon">⚡</div>
