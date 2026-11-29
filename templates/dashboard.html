@@ -31,14 +31,30 @@
     </div>
 
     <script>
+                // 接收后端传来的真实数据
+        var monthsData = {{ months | tojson }};
+        var revenuesData = {{ revenues | tojson }};
+        var productNamesData = {{ product_names | tojson }};
+        var productSalesData = {{ product_sales | tojson }};
+
+        // 如果没数据，给个占位提示，防止图表报错
+        if (monthsData.length === 0) {
+            monthsData = ['No Data'];
+            revenuesData = [0];
+        }
+        if (productNamesData.length === 0) {
+            productNamesData = ['No Data'];
+            productSalesData = [0];
+        }
+
         // 销售折线图
         var lineChart = echarts.init(document.getElementById('lineChart'));
         var lineOption = {
             tooltip: { trigger: 'axis' },
-            xAxis: { type: 'category', data: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'] },
+            xAxis: { type: 'category', data: monthsData },
             yAxis: { type: 'value' },
             series: [{
-                data: [15000, 23000, 22400, 31000, 42000, 58000, 85000],
+                data: revenuesData,
                 type: 'line',
                 smooth: true,
                 itemStyle: { color: '#00f2fe' },
@@ -54,17 +70,19 @@
 
         // 热销产品饼图
         var pieChart = echarts.init(document.getElementById('pieChart'));
+        
+        // 准备图表数据格式
+        var pieData = [];
+        for (var i = 0; i < productNamesData.length; i++) {
+            pieData.push({ value: productSalesData[i], name: productNamesData[i] });
+        }
+        
         var pieOption = {
             tooltip: { trigger: 'item' },
             series: [{
                 type: 'pie',
                 radius: ['40%', '70%'],
-                data: [
-                    { value: 1048, name: 'STM32 Chips', itemStyle: { color: '#0d6efd' } },
-                    { value: 735, name: 'TI Power ICs', itemStyle: { color: '#198754' } },
-                    { value: 580, name: 'Connectors', itemStyle: { color: '#dc3545' } },
-                    { value: 484, name: 'Sensors', itemStyle: { color: '#ffc107' } }
-                ]
+                data: pieData
             }]
         };
         pieChart.setOption(pieOption);

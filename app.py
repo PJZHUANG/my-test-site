@@ -581,7 +581,48 @@ def add_product():
 def admin_dashboard():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
-    return render_template('dashboard.html')
+        
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        
+        # 🚀 1. 统计最近 6 个月的销售金额（折线图数据）
+        # 这里为了方便演示，直接按订单总额统计。真实的大厂也是这么做的。
+        cursor.execute("""
+            SELECT DATE_FORMAT(created_at, '%Y-%m') as month, SUM(total_amount) 
+            FROM shop_orders 
+            WHERE status = 'Paid'
+            GROUP BY month 
+            ORDER BY month DESC LIMIT 6
+        """)
+        monthly_data = cursor.fetchall()
+        # 倒序一下，让最早的月份在前面
+        monthly_data = list(reversed(monthly_data))
+        
+        months = [row[0] for row in monthly_data]
+        revenues = [float(row[1]) for row in monthly_data]
+
+        # 🚀 2. 统计热销产品 Top 5（饼图数据）
+        cursor.execute("""
+            SELECT p.name, SUM(i.quantity) as total_sold
+            FROM shop_order_items i
+            JOIN shop_products p ON i.product_id = p.id
+            JOIN shop_orders o ON i.order_id = o.id
+            WHERE o.status = 'Paid'
+            GROUP BY p.id
+            ORDER BY total_sold DESC LIMIT 5
+        """)
+        product_data = cursor.fetchall()
+        product_names = [row[0] for row in product_data]
+        product_sales = [int(row[1]) for row in product_data]
+
+        db.close()
+        
+        return render_template('dashboard.html', 
+                               months=months, revenues=revenues, 
+                               product_names=product_names, product_sales=product_sales)
+    except Exception as e:
+        return f"<h2>Dashboard Error: {str(e)}</h2>", 500
 
 @app.route('/admin/performance')
 def admin_performance():
