@@ -19,6 +19,27 @@ from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'top_secret_quarktwin_key_2026')
+# 支持的语言字典
+LANGUAGES = {
+    'en': 'English',
+    'es': 'Español',
+    'fr': 'Français',
+    'zh': '中文'
+}
+
+# 存入 Session 的语言切换路由
+@app.route('/set_language/<lang_code>')
+def set_language(lang_code):
+    if lang_code in LANGUAGES:
+        session['lang'] = lang_code
+    # 切换后，退回用户刚才浏览的页面
+    return redirect(request.referrer or url_for('index'))
+
+# 在每次请求前，确保有语言设置
+@app.before_request
+def before_request():
+    if 'lang' not in session:
+        session['lang'] = 'en'
 
 # 🚀 终极防盗网：全局限流，大门敞开，但一分钟超过20次直接拦截
 limiter = Limiter(
@@ -155,9 +176,12 @@ def chat():
 
         headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
         
-        # 🚀 终极提示词：把知识库塞进 AI 的大脑
-        prompt = f"""你是QuarkTwin（一家深圳顶尖电子元器件供应商）的专业AI客服。
+        current_lang = session.get('lang', 'en')
+        
+        # 🚀 核心：告诉 AI，用户当前用的是什么语言，你必须用什么语言回答！
+        prompt = f"""你是QuarkTwin的专业AI客服。
         你的语气要热情、专业、简洁。
+        当前用户使用的语言代码是：{current_lang}。请你必须使用对应的语言回答（如果是 es 就用西班牙语，fr 用法语，zh 用中文，en 用英文）。
         
         【我们的库存库】：
         {product_list}
@@ -165,10 +189,8 @@ def chat():
         【公司业务规则与常见问题】：
         {knowledge_content}
         
-        请结合上述所有的库存信息和公司规则，回答客户的问题。如果客户需要报价或买更多，请引导他们留下邮箱（让他们填底部的询盘表单或去商城下单）。
-        
         客户说：'{user_message}'
-        请用英文直接回复客户，不要废话。"""
+        请直接回复客户。"""
 
         payload = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "temperature": 0.7}
         response = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=payload)
