@@ -20,6 +20,32 @@
         .btn-add { display: inline-block; background: linear-gradient(to right, var(--primary), #4facfe); color: #000; padding: 15px 40px; font-weight: 800; border-radius: 10px; text-decoration: none; font-size: 1.2rem; transition: 0.3s; }
         .btn-add:hover { transform: scale(1.05); box-shadow: 0 10px 20px rgba(0, 242, 254, 0.3); }
     </style>
+    <!-- 🚀 Google SEO 结构化数据 -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Product",
+      "name": "{{ product[1] }} ({{ product[2] }})",
+      "description": "{{ product[5] }}",
+      "image": "https://pjzhuang.com/static/uploads/default_chip.jpg",
+      "sku": "{{ product[2] }}",
+      "brand": {
+        "@type": "Brand",
+        "name": "QuarkTwin"
+      },
+      "offers": {
+        "@type": "Offer",
+        "url": "https://pjzhuang.com/product/{{ product[0] }}",
+        "priceCurrency": "USD",
+        "price": "{{ product[3] }}",
+        "availability": "{% if product[4] > 0 %}https://schema.org/InStock{% else %}https://schema.org/OutOfStock{% endif %}",
+        "seller": {
+          "@type": "Organization",
+          "name": "QuarkTwin Electronic"
+        }
+      }
+    }
+    </script>
 </head>
 <body>
     <nav><a href="/" class="logo">QuarkTwin</a></nav>
