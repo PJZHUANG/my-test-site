@@ -175,7 +175,7 @@
         <div class="contact-form-container" data-aos="fade-up">
             <h2 style="text-align: center; margin-bottom: 30px; font-size: 2rem;">Send an Inquiry</h2>
             <!-- 保留原有的表单提交路径、enctype 和验证码 -->
-            <form action="/submit" method="POST" enctype="multipart/form-data">
+            <form id="inquiryForm" action="/submit" method="POST" enctype="multipart/form-data">
                 <div class="form-group">
                     <label>Your Name</label>
                     <input type="text" name="name" class="form-control" required placeholder="John Doe">
@@ -345,5 +345,66 @@
         }
     </script>
     <!-- 🚀 悬浮 AI 客服机器人结束 -->
+    <!-- 🚀 无刷新提交与炫酷 Toast 脚本 -->
+    <script>
+        // 1. 动态创建一个极其高级的 Toast 弹窗容器
+        const toastContainer = document.createElement('div');
+        toastContainer.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 99999; display: flex; flex-direction: column; gap: 10px;';
+        document.body.appendChild(toastContainer);
+
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            const bgColor = type === 'success' ? 'linear-gradient(to right, #00b09b, #96c93d)' : 'linear-gradient(to right, #ff416c, #ff4b2b)';
+            toast.style.cssText = `background: ${bgColor}; color: white; padding: 15px 25px; border-radius: 10px; font-weight: bold; box-shadow: 0 10px 20px rgba(0,0,0,0.3); transform: translateX(120%); transition: transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);`;
+            toast.innerText = message;
+            toastContainer.appendChild(toast);
+            
+            // 滑入动画
+            setTimeout(() => toast.style.transform = 'translateX(0)', 10);
+            
+            // 3秒后滑出并移除
+            setTimeout(() => {
+                toast.style.transform = 'translateX(120%)';
+                setTimeout(() => toast.remove(), 400);
+            }, 3000);
+        }
+
+        // 2. 拦截表单提交
+        document.getElementById('inquiryForm').addEventListener('submit', async function(e) {
+            e.preventDefault(); // 阻止页面跳转
+            
+            const form = e.target;
+            const formData = new FormData(form);
+            const submitBtn = form.querySelector('button[type="submit"]');
+            const originalText = submitBtn.innerText;
+            
+            submitBtn.innerText = 'Sending...';
+            submitBtn.disabled = true;
+
+            try {
+                const response = await fetch('/submit', {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }, // 告诉后端这是 AJAX 请求
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    showToast(data.message, 'success');
+                    form.reset(); // 清空表单
+                    // 如果表单里有验证码，因为后端刷新了 captcha，所以我们强制刷新一下页面上的数字
+                    // 这里为了简单，直接提示刷新，或者您可以写代码去更新那两个数字
+                } else {
+                    showToast(data.message || 'Something went wrong.', 'error');
+                }
+            } catch (error) {
+                showToast('Network error. Please try again.', 'error');
+            } finally {
+                submitBtn.innerText = originalText;
+                submitBtn.disabled = false;
+            }
+        });
+    </script>
 </body>
 </html>

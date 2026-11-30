@@ -179,8 +179,14 @@ https://pjzhuang.com
         except Exception as e:
             print("邮件发送失败:", e) # 就算邮件发不出，也不影响网页正常显示Thank you
 
-        return "<div style='text-align:center; margin-top:100px;'><h2 style='color:green;'>Thank you! Inquiry received. Please check your email.</h2><a href='/'>Home</a></div>"
+                # 🚀 核心修改：判断如果是 AJAX 请求，返回 JSON；如果是普通请求，返回 HTML
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({"status": "success", "message": "Inquiry received! We will contact you soon."})
+            
+        return "<div style='text-align:center; margin-top:100px;'><h2 style='color:green;'>Thank you! Inquiry received.</h2><a href='/'>Home</a></div>"
     except Exception as e:
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            return jsonify({"status": "error", "message": f"Error: {str(e)}"}), 500
         return f"<h2>Oops! Error: {str(e)}</h2>", 500
 
 # ==========================================
