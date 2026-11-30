@@ -124,13 +124,62 @@ def submit():
         db.commit()
         db.close()
 
+        # 🚀 企业微信报警
         if WEBHOOK_URL:
             try:
                 alert_data = {"msgtype": "markdown", "markdown": {"content": f"### 🚨 新询盘！\n> **客户**：{name}\n> **邮箱**：{email}\n> **需求**：{message}"}}
                 requests.post(WEBHOOK_URL, json=alert_data)
             except: pass
 
-        return "<div style='text-align:center; margin-top:100px;'><h2 style='color:green;'>Thank you! Inquiry received.</h2><a href='/'>Home</a></div>"
+        # 🚀 核心升级：双发邮件
+        try:
+            context = ssl._create_unverified_context()
+            server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
+            server.login(SMTP_USER, SMTP_PASS)
+
+            # 1. 自动回复老外（英文）
+            customer_subject = "QuarkTwin - We have received your inquiry"
+            customer_content = f"""
+Dear {name},
+
+Thank you for contacting QuarkTwin! 
+
+We have successfully received your inquiry regarding your electronic component needs. Our sales team is currently reviewing your request and will get back to you with a professional quotation within 12 hours.
+
+If your request is urgent, please feel free to reply directly to this email.
+
+Best Regards,
+QuarkTwin Sales Team
+https://pjzhuang.com
+"""
+            msg_customer = MIMEText(customer_content, 'plain', 'utf-8')
+            msg_customer['Subject'] = Header(customer_subject, 'utf-8')
+            msg_customer['From'] = SMTP_USER
+            msg_customer['To'] = email
+            server.sendmail(SMTP_USER, [email], msg_customer.as_string())
+
+            # 2. 提醒老板（中文）
+            boss_subject = f"🚨 新询盘提醒：来自 {name}"
+            boss_content = f"""
+老板，您的网站刚刚收到一条新询盘！
+
+【客户名字】：{name}
+【客户邮箱】：{email}
+【需求内容】：{message}
+
+请立刻登录后台系统进行跟进：https://pjzhuang.com/admin
+"""
+            msg_boss = MIMEText(boss_content, 'plain', 'utf-8')
+            msg_boss['Subject'] = Header(boss_subject, 'utf-8')
+            msg_boss['From'] = SMTP_USER
+            msg_boss['To'] = SMTP_USER  # 发给老板自己（也就是发件箱）
+            server.sendmail(SMTP_USER, [SMTP_USER], msg_boss.as_string())
+
+            server.quit()
+        except Exception as e:
+            print("邮件发送失败:", e) # 就算邮件发不出，也不影响网页正常显示Thank you
+
+        return "<div style='text-align:center; margin-top:100px;'><h2 style='color:green;'>Thank you! Inquiry received. Please check your email.</h2><a href='/'>Home</a></div>"
     except Exception as e:
         return f"<h2>Oops! Error: {str(e)}</h2>", 500
 
