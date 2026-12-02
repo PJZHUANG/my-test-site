@@ -73,17 +73,24 @@ def index():
     num2 = random.randint(1, 10)
     session['captcha_answer'] = num1 + num2
     
-    # 🚀 新增：从数据库拉取最新的 3 个产品，展示在首页
     try:
         db = get_db()
         cursor = db.cursor()
+        # 查最新 3 个产品
         cursor.execute("SELECT id, name, model, price, stock FROM shop_products ORDER BY id DESC LIMIT 3")
         featured_products = cursor.fetchall()
+        
+        # 🚀 新增：查最新 3 篇文章
+        cursor.execute("SELECT id, title, created_at FROM blog_posts ORDER BY id DESC LIMIT 3")
+        latest_posts = cursor.fetchall()
+        
         db.close()
     except:
         featured_products = []
+        latest_posts = []
         
-    return render_template('index.html', num1=num1, num2=num2, error=None, featured_products=featured_products)
+    # 🚀 把 latest_posts 传给前端
+    return render_template('index.html', num1=num1, num2=num2, error=None, featured_products=featured_products, latest_posts=latest_posts)
 
 @app.route('/submit', methods=['POST'])
 def submit():

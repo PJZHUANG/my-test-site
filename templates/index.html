@@ -112,6 +112,7 @@
             <a href="/shop" style="color: var(--primary);">Shop Components</a>
             <a href="#contact">Contact</a>
             <a href="/track">Track Order</a>
+            <a href="/blog">Tech Blog</a>
             <div style="display: inline-block; margin-left: 20px;">
                 <select onchange="window.location.href='/set_language/'+this.value" style="background: rgba(255, 255, 255, 0.1); color: white; border: 1px solid var(--glass-border); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: bold;">
                     <option value="en" {% if session.get('lang') == 'en' %}selected{% endif %}>🇬🇧 EN</option>
@@ -159,6 +160,21 @@
             <a href="/shop" style="display: inline-block; padding: 12px 30px; background: transparent; border: 2px solid var(--primary); color: var(--primary); text-decoration: none; border-radius: 30px; font-weight: bold; transition: 0.3s;" onmouseover="this.style.background='var(--primary)'; this.style.color='#000';" onmouseout="this.style.background='transparent'; this.style.color='var(--primary)';">View All Products</a>
         </div>
     </section>
+        <!-- 🚀 首页最新技术文章 -->
+    {% if latest_posts %}
+    <section class="container py-5" style="max-width: 1200px; margin: 0 auto;" data-aos="fade-up">
+        <h2 class="text-center" style="font-size: 2.5rem; margin-bottom: 40px; color: white;">📝 Latest Tech Insights</h2>
+        <div style="display: flex; gap: 30px; justify-content: center; flex-wrap: wrap;">
+            {% for post in latest_posts %}
+            <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 20px; padding: 25px; width: 350px; backdrop-filter: blur(10px); transition: 0.3s;" onmouseover="this.style.transform='translateY(-5px)';" onmouseout="this.style.transform='translateY(0)';">
+                <div style="color: var(--text-muted); font-size: 14px; margin-bottom: 10px;">{{ str(post[2])[:10] }}</div>
+                <h4 style="color: white; font-size: 1.2rem; margin-bottom: 15px; line-height: 1.4; height: 3.4rem; overflow: hidden;">{{ post[1] }}</h4>
+                <a href="/blog/{{ post[0] }}" style="color: var(--primary); text-decoration: none; font-weight: bold; display: inline-block; margin-top: 10px;">Read Article →</a>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
     <section id="features" class="features">
         <div class="feature-card" data-aos="fade-up" data-aos-delay="100">
             <div class="feature-icon">⚡</div>
