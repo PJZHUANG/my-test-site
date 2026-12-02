@@ -167,7 +167,7 @@
         <div style="display: flex; gap: 30px; justify-content: center; flex-wrap: wrap;">
             {% for post in latest_posts %}
             <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 20px; padding: 25px; width: 350px; backdrop-filter: blur(10px); transition: 0.3s;" onmouseover="this.style.transform='translateY(-5px)';" onmouseout="this.style.transform='translateY(0)';">
-                <div style="color: var(--text-muted); font-size: 14px; margin-bottom: 10px;">{{ str(post[2])[:10] }}</div>
+                <div style="color: var(--text-muted); font-size: 14px; margin-bottom: 10px;">{{ (post[2]|string)[:10] }}</div>
                 <h4 style="color: white; font-size: 1.2rem; margin-bottom: 15px; line-height: 1.4; height: 3.4rem; overflow: hidden;">{{ post[1] }}</h4>
                 <a href="/blog/{{ post[0] }}" style="color: var(--primary); text-decoration: none; font-weight: bold; display: inline-block; margin-top: 10px;">Read Article →</a>
             </div>
