@@ -805,10 +805,119 @@ def sitemap():
     # 🚀 实时生成每一个产品的链接
     for p in products:
         xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
+    cursor.execute("SELECT id FROM blog_posts")
+    blogs = cursor.fetchall()
+    for b in blogs:
+        xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
         
     xml += '</urlset>'
     return Response(xml, mimetype='application/xml')
 
+# 🚀 后台：文章列表与一键 AI 生成
+@app.route('/admin/blog', methods=['GET', 'POST'])
+def admin_blog():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    db = get_db()
+    cursor = db.cursor()
+    
+    if request.method == 'POST':
+        topic = request.form['topic']
+        
+        # 🧠 让 AI 生成极其专业的英文 SEO 博客
+        headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
+        prompt = f"""你是QuarkTwin（一家深圳顶尖电子元器件供应商）的技术总监。
+        请围绕以下主题写一篇极其专业的英文博客文章：'{topic}'。
+        要求：包含 HTML 标签（如 <h2>, <p>, <ul>），字数在 500 字左右。风格要像技术大牛，吸引工程师阅读，并在最后自然地提一句 QuarkTwin 可以提供该型号的优质现货。
+        直接输出 HTML 正文，不要任何废话。"""
+        
+        data = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "temperature": 0.7}
+        res = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=data)
+        ai_content = res.json()['choices'][0]['message']['content']
+        
+        # 保存到数据库
+        cursor.execute("INSERT INTO blog_posts (title, content) VALUES (%s, %s)", (topic, ai_content))
+        db.commit()
+        
+    cursor.execute("SELECT id, title, created_at FROM blog_posts ORDER BY id DESC")
+    posts = cursor.fetchall()
+    db.close()
+    
+    posts_html = ""
+    for p in posts:
+        posts_html += f"<tr><td>{p[0]}</td><td><a href='/blog/{p[0]}' target='_blank' style='color: blue;'>{p[1]}</a></td><td>{str(p[2])[:16]}</td></tr>"
+        
+    return f"""
+    <html><head><title>AI Blog Engine</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container">
+        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
+        <h2 class="mb-4">✍️ AI SEO Content Engine</h2>
+        
+        <div class="card mb-4 shadow-sm">
+            <div class="card-body">
+                <h5>Write a New Article</h5>
+                <form method="POST" class="d-flex gap-2">
+                    <input type="text" name="topic" class="form-control" placeholder="e.g. How to choose between STM32F103 and STM32F407" required>
+                    <button type="submit" class="btn btn-primary" style="white-space: nowrap;">🚀 Generate with AI</button>
+                </form>
+            </div>
+        </div>
+        
+        <table class="table table-bordered bg-white shadow-sm">
+            <thead class="table-dark"><tr><th>ID</th><th>Title</th><th>Date</th></tr></thead>
+            <tbody>{posts_html}</tbody>
+        </table>
+    </div></body></html>
+    """
+
+# 🚀 前台：博客列表与详情页
+@app.route('/blog')
+def blog_list():
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT id, title, created_at FROM blog_posts ORDER BY id DESC")
+    posts = cursor.fetchall()
+    db.close()
+    
+    html = """
+    <!DOCTYPE html><html><head><title>Tech Blog | QuarkTwin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>body { background: #050505; color: white; font-family: 'Inter', sans-serif; padding: 50px; } a { color: #00f2fe; text-decoration: none; } .post { border-bottom: 1px solid #333; padding: 20px 0; } .btn { padding: 10px 20px; background: #00f2fe; color: #000; border-radius: 5px; font-weight: bold; }</style>
+    </head><body><div style="max-width: 800px; margin: auto;">
+    <a href="/" class="btn">← Back to Home</a>
+    <h1 style="margin: 30px 0;">QuarkTwin Tech Insights</h1>
+    """
+    for p in posts:
+        html += f'<div class="post"><h2><a href="/blog/{p[0]}">{p[1]}</a></h2><p style="color: #888;">{str(p[2])[:10]}</p></div>'
+    html += "</div></body></html>"
+    return html
+
+@app.route('/blog/<int:post_id>')
+def blog_post(post_id):
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT title, content, created_at FROM blog_posts WHERE id = %s", (post_id,))
+    post = cursor.fetchone()
+    db.close()
+    if not post:
+        return "Article not found", 404
+        
+    return f"""
+    <!DOCTYPE html><html><head><title>{post[0]} | QuarkTwin</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>body {{ background: #050505; color: #ddd; font-family: 'Inter', sans-serif; padding: 50px; line-height: 1.8; }} a {{ color: #00f2fe; }} h1, h2 {{ color: white; }} .btn {{ padding: 10px 20px; background: #00f2fe; color: #000; border-radius: 5px; font-weight: bold; text-decoration: none; }}</style>
+    </head><body><div style="max-width: 800px; margin: auto;">
+    <a href="/blog" class="btn">← Back to Blog</a>
+    <h1 style="margin: 30px 0;">{post[0]}</h1>
+    <p style="color: #888; margin-bottom: 40px;">Published on {str(post[2])[:10]}</p>
+    <div style="font-size: 1.1rem;">{post[1]}</div>
+    <br><hr style="border-color: #333;"><br>
+    <h3>Need {post[0]} in stock?</h3>
+    <p>QuarkTwin provides 100% original components with fast global shipping.</p>
+    <a href="/shop" class="btn">Browse Shop</a>
+    </div></body></html>
+    """
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -837,6 +946,7 @@ def admin():
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
             <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
+            <a href="/admin/blog" style="background-color: #e83e8c; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; margin-right: 10px;">✍️ AI CONTENT ENGINE</a>
             <a href="/admin/performance" class="btn btn-success btn-sm">🏆 SALES PERFORMANCE</a>
             <a href="/export" class="btn btn-secondary btn-sm">📥 EXPORT EXCEL</a>
             """
