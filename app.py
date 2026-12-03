@@ -1010,7 +1010,7 @@ def send_quote(customer_id):
         pdf.multi_cell(0, 5, "Terms & Conditions:\n1. Lead time: 3-5 business days.\n2. Payment: 100% T/T in advance or via Stripe online.\n3. Warranty: 90 days.\n\nThank you for choosing QuarkTwin!")
         
         # 将 PDF 转为二进制字节流
-        pdf_output = pdf.output(dest='S').encode('latin-1')
+        pdf_output = bytes(pdf.output(dest='S'))
         
         # 3. 发送邮件（带附件）
         context = ssl._create_unverified_context()
