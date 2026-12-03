@@ -1,3 +1,8 @@
+from datetime import datetime
+from email import encoders
+from email.mime.base import MIMEBase
+from email.mime.multipart import MIMEMultipart
+from fpdf import FPDF
 import stripe
 import os
 from flask import Flask, request, render_template, redirect, url_for, session, make_response, Response, jsonify
@@ -925,6 +930,114 @@ def blog_post(post_id):
     <a href="/shop" class="btn">Browse Shop</a>
     </div></body></html>
     """
+# ==========================================
+# 🚀 核心：一键生成 PDF 报价单并发送邮件
+# ==========================================
+@app.route('/admin/send_quote/<int:customer_id>', methods=['POST'])
+def send_quote(customer_id):
+    if not session.get('logged_in'):
+        return "Access Denied", 403
+        
+    amount = request.form['amount']
+    product_name = request.form['product']
+    
+    try:
+        # 1. 查客户信息
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("SELECT name, email, message FROM customers WHERE id = %s", (customer_id,))
+        customer = cursor.fetchone()
+        
+        # 顺便把状态改成已报价
+        cursor.execute("UPDATE customers SET status = 'Quoted' WHERE id = %s", (customer_id,))
+        db.commit()
+        db.close()
+        
+        if not customer:
+            return "Customer not found", 404
+            
+        cust_name, cust_email, cust_msg = customer
+        
+        # 2. 生成高奢版 PDF 报价单
+        pdf = FPDF()
+        pdf.add_page()
+        
+        # 页眉：公司 Logo（文字版）和标题
+        pdf.set_font("Helvetica", "B", 24)
+        pdf.set_text_color(11, 31, 58) # 深蓝色
+        pdf.cell(0, 15, "QUARKTWIN ELECTRONIC", ln=True, align="L")
+        
+        pdf.set_font("Helvetica", "", 10)
+        pdf.set_text_color(100, 100, 100)
+        pdf.cell(0, 5, "Shenzhen's Premier Electronic Component Supplier", ln=True, align="L")
+        pdf.cell(0, 5, "Website: www.pjzhuang.com | Email: wade@quarktwin.com", ln=True, align="L")
+        pdf.ln(10)
+        
+        # 分割线
+        pdf.set_draw_color(0, 242, 254) # 亮青色
+        pdf.set_line_width(1)
+        pdf.line(10, 45, 200, 45)
+        pdf.ln(10)
+        
+        # 客户信息
+        pdf.set_font("Helvetica", "B", 12)
+        pdf.set_text_color(0, 0, 0)
+        pdf.cell(0, 10, "QUOTATION", ln=True)
+        pdf.set_font("Helvetica", "", 11)
+        pdf.cell(0, 6, f"To: {cust_name}", ln=True)
+        pdf.cell(0, 6, f"Email: {cust_email}", ln=True)
+        pdf.cell(0, 6, f"Date: {datetime.now().strftime('%Y-%m-%d')}", ln=True)
+        pdf.ln(10)
+        
+        # 报价表格
+        pdf.set_fill_color(240, 240, 240)
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(80, 10, "Product Description", border=1, fill=True)
+        pdf.cell(30, 10, "Qty", border=1, fill=True, align="C")
+        pdf.cell(40, 10, "Unit Price", border=1, fill=True, align="C")
+        pdf.cell(40, 10, "Total (USD)", border=1, fill=True, align="C", ln=True)
+        
+        pdf.set_font("Helvetica", "", 11)
+        pdf.cell(80, 10, product_name, border=1)
+        pdf.cell(30, 10, "1", border=1, align="C")
+        pdf.cell(40, 10, f"${amount}", border=1, align="C")
+        pdf.cell(40, 10, f"${amount}", border=1, align="C", ln=True)
+        
+        pdf.ln(15)
+        # 底部条款
+        pdf.set_font("Helvetica", "I", 10)
+        pdf.set_text_color(100, 100, 100)
+        pdf.multi_cell(0, 5, "Terms & Conditions:\n1. Lead time: 3-5 business days.\n2. Payment: 100% T/T in advance or via Stripe online.\n3. Warranty: 90 days.\n\nThank you for choosing QuarkTwin!")
+        
+        # 将 PDF 转为二进制字节流
+        pdf_output = pdf.output(dest='S').encode('latin-1')
+        
+        # 3. 发送邮件（带附件）
+        context = ssl._create_unverified_context()
+        server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
+        server.login(SMTP_USER, SMTP_PASS)
+        
+        msg = MIMEMultipart()
+        msg['Subject'] = Header(f"QuarkTwin Official Quotation for {cust_name}", 'utf-8')
+        msg['From'] = SMTP_USER
+        msg['To'] = cust_email
+        
+        body = f"""Dear {cust_name},\n\nThank you for your inquiry. Please find attached our official quotation for your requested components.\n\nIf you have any questions, feel free to reply.\n\nBest Regards,\nQuarkTwin Sales Team"""
+        msg.attach(MIMEText(body, 'plain', 'utf-8'))
+        
+        # 添加 PDF 附件
+        part = MIMEBase('application', 'octet-stream')
+        part.set_payload(pdf_output)
+        encoders.encode_base64(part)
+        part.add_header('Content-Disposition', f'attachment; filename="QuarkTwin_Quotation_{customer_id}.pdf"')
+        msg.attach(part)
+        
+        server.sendmail(SMTP_USER, [cust_email], msg.as_string())
+        server.quit()
+        
+        return redirect(url_for('admin'))
+    except Exception as e:
+        return f"<h2>Quote Error: {str(e)}</h2>", 500
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -998,6 +1111,12 @@ def admin():
             action_btn = f'''
             <a href="/ai_reply/{row[0]}" class="btn btn-purple btn-sm" style="background-color: #6f42c1; color: white;">🤖 AI 写回复</a>
             <a href="/admin/follow_up/{row[0]}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
+            
+            <form action="/admin/send_quote/{row[0]}" method="POST" style="display:inline-flex; gap:5px; margin-left:5px; align-items:center;">
+                <input type="text" name="product" placeholder="Model" required style="width:70px; font-size:12px; border:1px solid #ccc; border-radius:4px; padding:4px;">
+                <input type="number" step="0.01" name="amount" placeholder="Price $" required style="width:65px; font-size:12px; border:1px solid #ccc; border-radius:4px; padding:4px;">
+                <button type="submit" style="background-color: #198754; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; white-space: nowrap;">📄 报价</button>
+            </form>
             '''
             image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 50px;"></a>' if row[6] else ''
             html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{row[2]}</td><td>{row[3]} {image_thumb}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
