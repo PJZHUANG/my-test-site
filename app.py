@@ -1111,11 +1111,10 @@ def admin():
             action_btn = f'''
             <a href="/ai_reply/{row[0]}" class="btn btn-purple btn-sm" style="background-color: #6f42c1; color: white;">🤖 AI 写回复</a>
             <a href="/admin/follow_up/{row[0]}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
-            
-            <form action="/admin/send_quote/{row[0]}" method="POST" style="display:inline-flex; gap:5px; margin-left:5px; align-items:center;">
-                <input type="text" name="product" placeholder="Model" required style="width:70px; font-size:12px; border:1px solid #ccc; border-radius:4px; padding:4px;">
-                <input type="number" step="0.01" name="amount" placeholder="Price $" required style="width:65px; font-size:12px; border:1px solid #ccc; border-radius:4px; padding:4px;">
-                <button type="submit" style="background-color: #198754; color: white; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; white-space: nowrap;">📄 报价</button>
+            <form action="/admin/send_quote/{row[0]}" method="POST" style="display:inline-block; margin:0;">
+                <input type="text" name="product" placeholder="Model" required style="width:60px; padding:4px; margin-top:2px;">
+                <input type="number" step="0.01" name="amount" placeholder="$" required style="width:50px; padding:4px; margin-top:2px;">
+                <button type="submit" style="background-color: #198754; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; margin-top:2px;">📄 报价</button>
             </form>
             '''
             image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 50px;"></a>' if row[6] else ''
