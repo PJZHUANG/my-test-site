@@ -1066,6 +1066,73 @@ def send_quote(customer_id):
         return redirect(url_for('admin'))
     except Exception as e:
         return f"<h2>Quote Error: {str(e)}</h2>", 500
+# ==========================================
+# 🚀 老板专属：员工账号管理
+# ==========================================
+@app.route('/admin/users', methods=['GET', 'POST'])
+def admin_users():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    db = get_db()
+    cursor = db.cursor()
+    
+    # 添加新员工
+    if request.method == 'POST':
+        new_username = request.form['username']
+        new_password = request.form['password']
+        new_role = request.form['role']
+        try:
+            cursor.execute("INSERT INTO users (username, password, role) VALUES (%s, %s, %s)", (new_username, new_password, new_role))
+            db.commit()
+            log_action(f"HR操作：添加了新员工 {new_username}，角色 {new_role}")
+        except Exception as e:
+            pass # 用户名已存在等情况
+            
+    # 删除员工
+    if request.args.get('delete'):
+        del_user = request.args.get('delete')
+        if del_user != 'boss': # 不能删老板自己
+            cursor.execute("DELETE FROM users WHERE username = %s", (del_user,))
+            db.commit()
+            log_action(f"HR操作：开除了员工 {del_user}")
+            
+    cursor.execute("SELECT id, username, role FROM users ORDER BY id")
+    users = cursor.fetchall()
+    db.close()
+    
+    users_html = ""
+    for u in users:
+        del_btn = f'<a href="/admin/users?delete={u[1]}" class="btn btn-danger btn-sm" onclick="return confirm(\'确定要开除 {u[1]} 吗？\');">🗑️ 开除</a>' if u[1] != 'boss' else '<span class="badge bg-warning text-dark">老板</span>'
+        users_html += f"<tr><td>{u[0]}</td><td>{u[1]}</td><td>{u[2]}</td><td>{del_btn}</td></tr>"
+        
+    return f"""
+    <html><head><title>员工管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container">
+        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
+        <h2 class="mb-4">👥 Employee Management</h2>
+        
+        <div class="card mb-4 shadow-sm">
+            <div class="card-body">
+                <h5>Add New Employee</h5>
+                <form method="POST" class="d-flex gap-2">
+                    <input type="text" name="username" class="form-control" placeholder="Username" required>
+                    <input type="text" name="password" class="form-control" placeholder="Password" required>
+                    <select name="role" class="form-select" style="width: 150px;">
+                        <option value="sales">Sales (业务员)</option>
+                        <option value="boss">Boss (老板)</option>
+                    </select>
+                    <button type="submit" class="btn btn-success" style="white-space: nowrap;">➕ 添加员工</button>
+                </form>
+            </div>
+        </div>
+        
+        <table class="table table-bordered bg-white shadow-sm">
+            <thead class="table-dark"><tr><th>ID</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+            <tbody>{users_html}</tbody>
+        </table>
+    </div></body></html>
+    """
 @app.route('/admin/audit_logs')
 def audit_logs():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -1114,6 +1181,7 @@ def admin():
             <a href="/admin/orders" class="btn btn-primary btn-sm">📦 VIEW ORDERS</a>
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
+            <a href="/admin/users" class="btn btn-primary btn-sm">👥 EMPLOYEES</a>
             <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
             <a href="/admin/audit_logs" class="btn btn-dark btn-sm">👁️ AUDIT LOGS</a>
             <a href="/admin/blog" style="background-color: #e83e8c; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; margin-right: 10px;">✍️ AI CONTENT ENGINE</a>
