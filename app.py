@@ -68,6 +68,26 @@ def allowed_file(filename):
 
 def get_db():
     return pymysql.connect(host='localhost', user='appuser', password='Bta3456789', database='quarktwin_crm', charset='utf8mb4')
+# 🚀 日志记录助手
+def log_action(action):
+    if 'username' in session:
+        try:
+            db = get_db()
+            cursor = db.cursor()
+            cursor.execute("INSERT INTO audit_logs (username, action) VALUES (%s, %s)", (session.get('username'), action))
+            db.commit()
+            db.close()
+        except: pass
+
+# 🚀 邮箱脱敏助手 (业务员只能看一半)
+def mask_email(email):
+    try:
+        parts = email.split('@')
+        name = parts[0]
+        if len(name) <= 2: masked_name = name[0] + '***'
+        else: masked_name = name[0] + '***' + name[-1]
+        return masked_name + '@' + parts[1]
+    except: return email
 
 # ==========================================
 # 1. 前台首页与询盘
@@ -325,6 +345,8 @@ def export_excel():
         response = make_response(output.getvalue())
         response.headers["Content-Disposition"] = "attachment; filename=customer_inquiries.xlsx"
         response.headers["Content-type"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        # 👇 新增：记录审计日志
+        log_action("导出了全站客户 Excel 数据")
         return response
     except Exception as e:
         return f"<h2>Export Error: {str(e)}</h2>", 500
@@ -447,6 +469,10 @@ def update_status(customer_id, status):
     cursor.execute("UPDATE customers SET status = %s WHERE id = %s", (status, customer_id))
     db.commit()
     db.close()
+    
+    # 👇 新增：记录审计日志
+    log_action(f"把客户 ID {customer_id} 的状态改为了 {status}")
+    
     return redirect(url_for('admin'))
 
 # 🚀 跟进记录
@@ -1035,9 +1061,32 @@ def send_quote(customer_id):
         server.sendmail(SMTP_USER, [cust_email], msg.as_string())
         server.quit()
         
+        # 👇 新增：记录审计日志
+        log_action(f"给客户 ID {customer_id} 发送了 PDF 报价单，金额 ${amount}")
         return redirect(url_for('admin'))
     except Exception as e:
         return f"<h2>Quote Error: {str(e)}</h2>", 500
+@app.route('/admin/audit_logs')
+def audit_logs():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT username, action, created_at FROM audit_logs ORDER BY id DESC LIMIT 100")
+    logs = cursor.fetchall()
+    db.close()
+    
+    html = """
+    <html><head><title>Audit Logs</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">👁️ 老板专属审计大厅</h2>
+    <a href="/admin" class="btn btn-secondary mb-3">← Back</a>
+    <table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>时间</th><th>操作人</th><th>干了什么</th></tr></thead><tbody>
+    """
+    for log in logs:
+        html += f"<tr><td>{str(log[2])[:19]}</td><td><span class='badge bg-primary'>{log[0]}</span></td><td>{log[1]}</td></tr>"
+    html += "</tbody></table></div></body></html>"
+    return html
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -1066,6 +1115,7 @@ def admin():
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
             <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
+            <a href="/admin/audit_logs" class="btn btn-dark btn-sm">👁️ AUDIT LOGS</a>
             <a href="/admin/blog" style="background-color: #e83e8c; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; margin-right: 10px;">✍️ AI CONTENT ENGINE</a>
             <a href="/admin/performance" class="btn btn-success btn-sm">🏆 SALES PERFORMANCE</a>
             <a href="/export" class="btn btn-secondary btn-sm">📥 EXPORT EXCEL</a>
@@ -1087,6 +1137,8 @@ def admin():
             <thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>负责人</th><th>状态流转</th><th>操作</th></tr></thead><tbody>
         """
         for row in rows:
+            # 如果当前登录的不是老板，把邮箱脱敏
+            display_email = row[2] if session.get('role') == 'boss' else mask_email(row[2])
             status = row[4]
             status_html = f"""
             <select onchange="window.location.href='/update_status/{row[0]}/'+this.value" class="form-select form-select-sm">
@@ -1118,7 +1170,7 @@ def admin():
             </form>
             '''
             image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 50px;"></a>' if row[6] else ''
-            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{row[2]}</td><td>{row[3]} {image_thumb}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
+            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{display_email}</td><td>{row[3]} {image_thumb}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
         
         html += "</tbody></table></div></body></html>"
         return html
