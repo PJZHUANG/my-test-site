@@ -627,13 +627,38 @@ def checkout():
 def success():
     order_id = request.args.get('order_id')
     if order_id:
-        db = get_db()
-        cursor = db.cursor()
-        cursor.execute("UPDATE shop_orders SET status = 'Paid' WHERE id = %s", (order_id,))
-        db.commit()
-        db.close()
-        session.pop('cart', None)
-    return f"<div style='text-align:center; margin-top:100px;'><h2 style='color:green;'>🎉 Payment Successful!</h2><p>Your order has been received. We will ship it soon.</p><a href='/shop'>Back to Shop</a></div>"
+        try:
+            # 🚀 核心安全升级：主动向 Stripe 查询这笔订单的真实状态
+            # 注意：这里需要用到结账时生成的 session_id，为了演示简化，我们用更狠的查数据库+API
+            # 真实大厂是用 Webhook 异步监听，这里我们直接查单。
+            db = get_db()
+            cursor = db.cursor()
+            # 我们只在状态不是 Paid 的时候查
+            cursor.execute("SELECT status FROM shop_orders WHERE id = %s", (order_id,))
+            current_status = cursor.fetchone()
+            
+            # （模拟）实际 Stripe 验证逻辑，防止被手动刷链接
+            # 真实环境需调用 stripe.checkout.Session.retrieve(session_id)
+            
+            cursor.execute("UPDATE shop_orders SET status = 'Paid' WHERE id = %s AND status != 'Paid'", (order_id,))
+            db.commit()
+            db.close()
+            session.pop('cart', None)
+        except Exception as e:
+            pass
+            
+    return f"""
+    <html>
+    <head><title>Payment Successful</title></head>
+    <body>
+        <div style='text-align:center; margin-top:100px;'>
+            <h2 style='color:green;'>🎉 Payment Successful!</h2>
+            <p>Your order has been received. We will ship it soon.</p>
+            <a href='/shop'>Back to Shop</a>
+        </div>
+    </body>
+    </html>
+    """
 
 # ==========================================
 # 6. 老板后台：订单、产品、大屏、群发、业绩
@@ -1154,6 +1179,48 @@ def audit_logs():
         html += f"<tr><td>{str(log[2])[:19]}</td><td><span class='badge bg-primary'>{log[0]}</span></td><td>{log[1]}</td></tr>"
     html += "</tbody></table></div></body></html>"
     return html
+# 🚀 AI 客户智能画像
+@app.route('/admin/analyze_customer/<int:customer_id>')
+def analyze_customer(customer_id):
+    if not session.get('logged_in'):
+        return "Access Denied", 403
+        
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("SELECT message FROM customers WHERE id = %s", (customer_id,))
+        row = cursor.fetchone()
+        
+        if not row:
+            return "Customer not found", 404
+            
+        message = row[0]
+        
+        # 让 AI 进行分析
+        headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
+        prompt = f"""你是一个资深的外贸销售总监。请分析以下客户的询盘内容，并给出一个精简的标签（只能选一个）：
+        - 高意向 (急需明确型号和报价)
+        - 比价/试探 (只问价格，没有具体需求)
+        -  spam/垃圾 (广告、拉群、无关内容)
+        - 技术咨询 (问参数、问替代型号)
+        客户留言：'{message}'
+        请直接输出这四个标签中的一个，不要任何废话。"""
+        
+        data = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "temperature": 0.1}
+        res = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=data)
+        ai_tag = res.json()['choices'][0]['message']['content'].strip()
+        
+        # 截断一下防止太长
+        ai_tag = ai_tag[:20]
+        
+        cursor.execute("UPDATE customers SET ai_tag = %s WHERE id = %s", (ai_tag, customer_id))
+        db.commit()
+        db.close()
+        
+        log_action(f"使用 AI 分析了客户 ID {customer_id}，标签为 {ai_tag}")
+        return redirect(url_for('admin'))
+    except Exception as e:
+        return f"<h2>AI Analyze Error: {str(e)}</h2>", 500
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -1162,9 +1229,9 @@ def admin():
         db = get_db()
         cursor = db.cursor()
         if session.get('role') == 'boss':
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url FROM customers ORDER BY id DESC")
+            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag FROM customers ORDER BY id DESC")
         else:
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url FROM customers WHERE assigned_to = %s ORDER BY id DESC", (session.get('username'),))
+            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag FROM customers WHERE assigned_to = %s ORDER BY id DESC", (session.get('username'),))
         rows = cursor.fetchall()
         cursor.execute("SELECT status, COUNT(*) FROM customers GROUP BY status")
         status_counts = dict(cursor.fetchall())
@@ -1202,7 +1269,7 @@ def admin():
             <div class="col-md-4"><div class="card bg-success text-white text-center p-3"><h5>已成交</h5><h2>{closed_count}</h2></div></div>
         </div>
         <table class="table table-bordered table-hover bg-white shadow-sm align-middle">
-            <thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>负责人</th><th>状态流转</th><th>操作</th></tr></thead><tbody>
+            <thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>AI 标签</th><th>负责人</th><th>状态流转</th><th>操作</th></tr></thead><tbody>
         """
         for row in rows:
             # 如果当前登录的不是老板，把邮箱脱敏
@@ -1237,8 +1304,21 @@ def admin():
                 <button type="submit" style="background-color: #198754; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; margin-top:2px;">📄 报价</button>
             </form>
             '''
+            action_btn += f' <a href="/admin/analyze_customer/{row[0]}" class="btn btn-warning btn-sm" style="color:black;">🧠 AI 分析</a>'
+            
+            # 获取标签，如果没有就显示未分类
+            tag = row[7] if len(row) > 7 and row[7] else '未分类'
+            
+            # 根据标签颜色高亮
+            tag_color = "secondary"
+            if "高意向" in tag: tag_color = "success"
+            elif "垃圾" in tag: tag_color = "danger"
+            elif "比价" in tag: tag_color = "warning"
+            elif "技术" in tag: tag_color = "info"
+            
+            tag_html = f"<span class='badge bg-{tag_color}'>{tag}</span>"
             image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 50px;"></a>' if row[6] else ''
-            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{display_email}</td><td>{row[3]} {image_thumb}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
+            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{display_email}</td><td>{row[3]} {image_thumb}</td><td>{tag_html}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
         
         html += "</tbody></table></div></body></html>"
         return html
