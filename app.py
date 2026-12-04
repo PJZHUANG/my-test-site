@@ -537,7 +537,7 @@ def shop():
     try:
         db = get_db()
         cursor = db.cursor()
-        cursor.execute("SELECT id, name, model, price, stock, description FROM shop_products")
+        cursor.execute("SELECT id, name, model, price, stock, description, image_url FROM shop_products")
         products = cursor.fetchall()
         db.close()
         return render_template('shop.html', products=products)
@@ -549,14 +549,12 @@ def product_detail(product_id):
     try:
         db = get_db()
         cursor = db.cursor()
-        # 查询时加上 specs 字段
-        cursor.execute("SELECT id, name, model, price, stock, description, specs FROM shop_products WHERE id = %s", (product_id,))
+        cursor.execute("SELECT id, name, model, price, stock, description, specs, image_url FROM shop_products WHERE id = %s", (product_id,))
         product = cursor.fetchone()
         db.close()
         if not product:
             return "Product not found", 404
             
-        # 解析 JSON 参数
         import json
         specs_dict = {}
         if product[6]:
@@ -565,8 +563,7 @@ def product_detail(product_id):
             except:
                 specs_dict = {}
                 
-        # 把解析好的字典传过去
-        return render_template('product.html', product=product, specs=specs_dict)
+        return render_template('product.html', product=product, specs=specs_dict, image_url=product[7])
     except Exception as e:
         return f"<h2>Error: {str(e)}</h2>", 500
 
@@ -714,7 +711,8 @@ def admin_products():
     <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">🛒 Product Management</h2>
     <a href="/admin" class="btn btn-secondary mb-3">← Back</a>
     <div class="card mb-4 shadow-sm"><div class="card-body"><h5>Add New Product</h5>
-    <form action="/admin/products/add" method="POST"><div class="row g-2">
+    <!-- 🚀 核心：必须加 enctype，否则无法传图 -->
+    <form action="/admin/products/add" method="POST" enctype="multipart/form-data"><div class="row g-2">
     <div class="col-md-3"><input type="text" name="name" class="form-control" placeholder="Product Name" required></div>
     <div class="col-md-3"><input type="text" name="model" class="form-control" placeholder="Model" required></div>
     <div class="col-md-2"><input type="number" step="0.01" name="price" class="form-control" placeholder="Price ($)" required></div>
@@ -722,8 +720,9 @@ def admin_products():
     <div class="col-md-2"><button type="submit" class="btn btn-success w-100">Add</button></div>
     </div>
     <div class="mt-2"><input type="text" name="description" class="form-control" placeholder="Short Description" required></div>
-    <!-- 🚀 新增：技术参数输入框 -->
-    <div class="mt-2"><input type="text" name="specs" class="form-control" placeholder='Tech Specs JSON (e.g. {"Voltage":"3.3V", "Package":"LQFP48"})' required></div>
+    <div class="mt-2"><input type="text" name="specs" class="form-control" placeholder='Tech Specs JSON (e.g. {"Voltage":"3.3V"})' required></div>
+    <!-- 🚀 新增：图片上传框 -->
+    <div class="mt-2"><input type="file" name="product_image" class="form-control" accept="image/*" required></div>
     </form>
     </div></div><table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Model</th><th>Price</th><th>Stock</th></tr></thead><tbody>
     """
@@ -738,11 +737,23 @@ def add_product():
         return "Access Denied", 403
     db = get_db()
     cursor = db.cursor()
-    # 默认给一个空JSON，或者可以直接从表单接收
-    specs = request.form.get('specs', '{"Package":"SMD", "Voltage":"3.3V"}')
     
-    cursor.execute("INSERT INTO shop_products (name, model, price, stock, description, specs) VALUES (%s, %s, %s, %s, %s, %s)", 
-                   (request.form['name'], request.form['model'], request.form['price'], request.form['stock'], request.form['description'], specs))
+    # 🚀 处理图片上传
+    image_url = ""
+    if 'product_image' in request.files:
+        file = request.files['product_image']
+        if file and allowed_file(file.filename):
+            filename = secure_filename(file.filename)
+            filename = str(int(time.time())) + "_" + filename
+            save_path = os.path.join('/var/www/html/static/uploads', filename)
+            file.save(save_path)
+            image_url = f"/static/uploads/{filename}"
+            
+    specs = request.form.get('specs', '{}')
+    
+    # 🚀 把 image_url 一起存进数据库
+    cursor.execute("INSERT INTO shop_products (name, model, price, stock, description, specs, image_url) VALUES (%s, %s, %s, %s, %s, %s, %s)", 
+                   (request.form['name'], request.form['model'], request.form['price'], request.form['stock'], request.form['description'], specs, image_url))
     db.commit()
     db.close()
     return redirect(url_for('admin_products'))

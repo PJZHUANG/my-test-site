@@ -35,7 +35,13 @@
         <a href="/shop" style="color: white; text-decoration: none;">← Back to Shop</a>
     </nav>
     <div class="container">
-        <div class="image-area">🔌</div>
+        <div class="image-area">
+    {% if image_url %}
+        <img src="{{ image_url }}" style="width: 100%; height: 100%; object-fit: contain; border-radius: 20px;">
+    {% else %}
+        🔌
+    {% endif %}
+</div>
         <div class="info-area">
             <div class="model">MODEL: {{ product[2] }}</div>
             <h1>{{ product[1] }}</h1>
