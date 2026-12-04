@@ -549,12 +549,24 @@ def product_detail(product_id):
     try:
         db = get_db()
         cursor = db.cursor()
-        cursor.execute("SELECT id, name, model, price, stock, description FROM shop_products WHERE id = %s", (product_id,))
+        # 查询时加上 specs 字段
+        cursor.execute("SELECT id, name, model, price, stock, description, specs FROM shop_products WHERE id = %s", (product_id,))
         product = cursor.fetchone()
         db.close()
         if not product:
             return "Product not found", 404
-        return render_template('product.html', product=product)
+            
+        # 解析 JSON 参数
+        import json
+        specs_dict = {}
+        if product[6]:
+            try:
+                specs_dict = json.loads(product[6])
+            except:
+                specs_dict = {}
+                
+        # 把解析好的字典传过去
+        return render_template('product.html', product=product, specs=specs_dict)
     except Exception as e:
         return f"<h2>Error: {str(e)}</h2>", 500
 
@@ -708,7 +720,11 @@ def admin_products():
     <div class="col-md-2"><input type="number" step="0.01" name="price" class="form-control" placeholder="Price ($)" required></div>
     <div class="col-md-2"><input type="number" name="stock" class="form-control" placeholder="Stock" required></div>
     <div class="col-md-2"><button type="submit" class="btn btn-success w-100">Add</button></div>
-    </div><div class="mt-2"><input type="text" name="description" class="form-control" placeholder="Short Description" required></div></form>
+    </div>
+    <div class="mt-2"><input type="text" name="description" class="form-control" placeholder="Short Description" required></div>
+    <!-- 🚀 新增：技术参数输入框 -->
+    <div class="mt-2"><input type="text" name="specs" class="form-control" placeholder='Tech Specs JSON (e.g. {"Voltage":"3.3V", "Package":"LQFP48"})' required></div>
+    </form>
     </div></div><table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Model</th><th>Price</th><th>Stock</th></tr></thead><tbody>
     """
     for row in products:
@@ -722,8 +738,11 @@ def add_product():
         return "Access Denied", 403
     db = get_db()
     cursor = db.cursor()
-    cursor.execute("INSERT INTO shop_products (name, model, price, stock, description) VALUES (%s, %s, %s, %s, %s)", 
-                   (request.form['name'], request.form['model'], request.form['price'], request.form['stock'], request.form['description']))
+    # 默认给一个空JSON，或者可以直接从表单接收
+    specs = request.form.get('specs', '{"Package":"SMD", "Voltage":"3.3V"}')
+    
+    cursor.execute("INSERT INTO shop_products (name, model, price, stock, description, specs) VALUES (%s, %s, %s, %s, %s, %s)", 
+                   (request.form['name'], request.form['model'], request.form['price'], request.form['stock'], request.form['description'], specs))
     db.commit()
     db.close()
     return redirect(url_for('admin_products'))
