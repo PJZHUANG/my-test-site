@@ -1252,6 +1252,111 @@ def analyze_customer(customer_id):
         return redirect(url_for('admin'))
     except Exception as e:
         return f"<h2>AI Analyze Error: {str(e)}</h2>", 500
+# ==========================================
+# 🚀 核心：BOM 自动解析与报价引擎
+# ==========================================
+@app.route('/bom', methods=['GET', 'POST'])
+def bom_quote():
+    if request.method == 'POST':
+        if 'bom_file' not in request.files:
+            return "No file uploaded", 400
+        file = request.files['bom_file']
+        if file.filename == '':
+            return "No file selected", 400
+            
+        if file and file.filename.endswith(('.xlsx', '.xls')):
+            try:
+                # 1. 用 Pandas 读取老外上传的 Excel
+                df = pd.read_excel(file)
+                
+                # 假设老外的表格里有 'Model' (型号) 和 'Qty' (数量) 这两列
+                # 如果没有标准列名，咱们就默认取第一列和第二列
+                cols = df.columns.tolist()
+                model_col = 'Model' if 'Model' in cols else cols[0]
+                qty_col = 'Qty' if 'Qty' in cols else (cols[1] if len(cols) > 1 else cols[0])
+                
+                results = []
+                total_amount = 0
+                
+                db = get_db()
+                cursor = db.cursor()
+                
+                # 2. 逐行去数据库匹配价格
+                for index, row in df.iterrows():
+                    model = str(row[model_col]).strip()
+                    try:
+                        qty = int(row[qty_col])
+                    except:
+                        qty = 1
+                        
+                    # 去我们的产品表里查价格
+                    cursor.execute("SELECT price FROM shop_products WHERE model LIKE %s LIMIT 1", ('%' + model + '%',))
+                    product = cursor.fetchone()
+                    
+                    if product:
+                        unit_price = float(product[0])
+                        subtotal = unit_price * qty
+                        total_amount += subtotal
+                        results.append({
+                            'model': model, 'qty': qty, 'unit_price': f"${unit_price:.2f}", 
+                            'subtotal': f"${subtotal:.2f}", 'status': 'In Stock'
+                        })
+                    else:
+                        results.append({
+                            'model': model, 'qty': qty, 'unit_price': 'N/A', 
+                            'subtotal': 'N/A', 'status': 'To Be Quoted'
+                        })
+                db.close()
+                
+                # 3. 将结果渲染成极其专业的表格页面
+                rows_html = ""
+                for r in results:
+                    color = "text-success" if r['status'] == 'In Stock' else "text-warning"
+                    rows_html += f"""
+                    <tr>
+                        <td>{r['model']}</td>
+                        <td>{r['qty']}</td>
+                        <td>{r['unit_price']}</td>
+                        <td>{r['subtotal']}</td>
+                        <td><span class="{color}">{r['status']}</span></td>
+                    </tr>
+                    """
+                    
+                return f"""
+                <div style="font-family: Arial; padding: 50px; max-width: 1000px; margin: auto;">
+                    <h2>BOM Quotation Result</h2>
+                    <p>We have matched your BOM against our current inventory.</p>
+                    <table class="table table-bordered mt-4">
+                        <thead class="table-dark">
+                            <tr><th>Model</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th><th>Status</th></tr>
+                        </thead>
+                        <tbody>
+                            {rows_html}
+                        </tbody>
+                    </table>
+                    <h4 class="text-end mt-4">Estimated Total: <span style="color: green;">${total_amount:.2f}</span></h4>
+                    <p class="text-muted mt-2">* Items marked "To Be Quoted" will be manually verified by our team within 2 hours.</p>
+                    <a href="/bom" class="btn btn-secondary mt-3">Upload Another BOM</a>
+                </div>
+                """
+            except Exception as e:
+                return f"<h2>BOM Parsing Error: {str(e)}</h2><a href='/bom'>Try Again</a>"
+                
+    # GET 请求：展示上传页面
+    return """
+    <html><head><title>BOM Quick Quote | QuarkTwin</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container" style="max-width: 600px;">
+        <a href="/" class="btn btn-outline-secondary mb-4">← Back to Home</a>
+        <div class="card shadow-sm p-5 text-center">
+            <h2 class="mb-3">📁 BOM Quick Quote</h2>
+            <p class="text-muted">Upload your Excel BOM, and our AI engine will instantly match our inventory and quote you the best price.</p>
+            <form method="POST" enctype="multipart/form-data" class="mt-4">
+                <input type="file" name="bom_file" class="form-control form-control-lg mb-3" accept=".xlsx, .xls" required>
+                <button type="submit" class="btn btn-primary btn-lg w-100">🚀 Upload & Get Quote</button>
+            </form>
+        </div>
+    </div></body></html>
+    """
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
