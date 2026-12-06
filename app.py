@@ -1290,7 +1290,7 @@ def bom_quote():
                         qty = 1
                         
                     # 去我们的产品表里查价格
-                    cursor.execute("SELECT price FROM shop_products WHERE model LIKE %s LIMIT 1", ('%' + model + '%',))
+                    cursor.execute("SELECT price FROM shop_products WHERE model LIKE %s OR name LIKE %s LIMIT 1", ('%' + model + '%', '%' + model + '%'))
                     product = cursor.fetchone()
                     
                     if product:
