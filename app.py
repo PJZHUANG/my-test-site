@@ -1252,8 +1252,9 @@ def analyze_customer(customer_id):
         return redirect(url_for('admin'))
     except Exception as e:
         return f"<h2>AI Analyze Error: {str(e)}</h2>", 500
+
 # ==========================================
-# 🚀 核心：BOM 自动解析与报价引擎
+# 🚀 核心：BOM 自动解析与报价引擎 (终极版)
 # ==========================================
 @app.route('/bom', methods=['GET', 'POST'])
 def bom_quote():
@@ -1266,11 +1267,12 @@ def bom_quote():
             
         if file and file.filename.endswith(('.xlsx', '.xls')):
             try:
-                # 1. 用 Pandas 读取老外上传的 Excel
+                # 1. 获取老外填写的邮箱
+                customer_email = request.form.get('customer_email', '')
+                
+                # 2. 用 Pandas 读取老外上传的 Excel
                 df = pd.read_excel(file)
                 
-                # 假设老外的表格里有 'Model' (型号) 和 'Qty' (数量) 这两列
-                # 如果没有标准列名，咱们就默认取第一列和第二列
                 cols = df.columns.tolist()
                 model_col = 'Model' if 'Model' in cols else cols[0]
                 qty_col = 'Qty' if 'Qty' in cols else (cols[1] if len(cols) > 1 else cols[0])
@@ -1281,7 +1283,7 @@ def bom_quote():
                 db = get_db()
                 cursor = db.cursor()
                 
-                # 2. 逐行去数据库匹配价格
+                # 3. 逐行去数据库匹配价格
                 for index, row in df.iterrows():
                     model = str(row[model_col]).strip()
                     try:
@@ -1289,7 +1291,7 @@ def bom_quote():
                     except:
                         qty = 1
                         
-                    # 去我们的产品表里查价格
+                    # 双端匹配：无论业务员把型号填在名字还是型号列，都能查到
                     cursor.execute("SELECT price FROM shop_products WHERE model LIKE %s OR name LIKE %s LIMIT 1", ('%' + model + '%', '%' + model + '%'))
                     product = cursor.fetchone()
                     
@@ -1308,7 +1310,50 @@ def bom_quote():
                         })
                 db.close()
                 
-                # 3. 将结果渲染成极其专业的表格页面
+                # 4. 存入数据库，让后台能看到这个询价客户
+                if customer_email:
+                    try:
+                        db_log = get_db()
+                        cursor_log = db_log.cursor()
+                        cursor_log.execute("INSERT INTO customers (name, email, message, assigned_to) VALUES (%s, %s, %s, 'Unassigned')", 
+                                           ("BOM Uploader", customer_email, f"Uploaded BOM file: {file.filename}"))
+                        db_log.commit()
+                        db_log.close()
+                    except: pass
+                
+                # 5. 发送企业微信报警
+                if WEBHOOK_URL:
+                    try:
+                        alert_data = {"msgtype": "markdown", "markdown": {"content": f"### 📁 收到 BOM 表询价！\n> **客户邮箱**：{customer_email}\n> **文件名**：{file.filename}\n> **总匹配金额**：${total_amount:.2f}\n> 有未匹配项，请登录后台跟进！"}}
+                        requests.post(WEBHOOK_URL, json=alert_data)
+                    except: pass
+
+                # 6. 🚀 自动给老外发确认邮件
+                if customer_email:
+                    try:
+                        context = ssl._create_unverified_context()
+                        server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
+                        server.login(SMTP_USER, SMTP_PASS)
+                        
+                        email_body = f"""Dear Customer,
+
+We have received your BOM file: {file.filename}
+Matched Amount: ${total_amount:.2f}
+
+Some items are marked 'To Be Quoted' (out of stock). Our sales team is verifying them and will reply within 2 hours.
+
+Best Regards,
+QuarkTwin Sales Team
+"""
+                        msg = MIMEText(email_body, 'plain', 'utf-8')
+                        msg['Subject'] = Header("QuarkTwin - BOM Received & Processing", 'utf-8')
+                        msg['From'] = SMTP_USER
+                        msg['To'] = customer_email
+                        server.sendmail(SMTP_USER, [customer_email], msg.as_string())
+                        server.quit()
+                    except: pass
+
+                # 7. 生成前端结果页面
                 rows_html = ""
                 for r in results:
                     color = "text-success" if r['status'] == 'In Stock' else "text-warning"
@@ -1325,18 +1370,21 @@ def bom_quote():
                 return f"""
                 <div style="font-family: Arial; padding: 50px; max-width: 1000px; margin: auto;">
                     <h2>BOM Quotation Result</h2>
+                    <div class="alert alert-success" style="background:#d1e7dd; color:#0f5132; padding:15px; border-radius:5px; margin-bottom:20px;">
+                        📧 A confirmation email has been sent to <strong>{customer_email}</strong>. Our team will follow up on missing items within 2 hours.
+                    </div>
                     <p>We have matched your BOM against our current inventory.</p>
-                    <table class="table table-bordered mt-4">
-                        <thead class="table-dark">
-                            <tr><th>Model</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th><th>Status</th></tr>
+                    <table class="table table-bordered mt-4" style="width:100%; border-collapse:collapse;">
+                        <thead style="background:#212529; color:white;">
+                            <tr><th style="padding:10px;">Model</th><th style="padding:10px;">Qty</th><th style="padding:10px;">Unit Price</th><th style="padding:10px;">Subtotal</th><th style="padding:10px;">Status</th></tr>
                         </thead>
                         <tbody>
                             {rows_html}
                         </tbody>
                     </table>
-                    <h4 class="text-end mt-4">Estimated Total: <span style="color: green;">${total_amount:.2f}</span></h4>
-                    <p class="text-muted mt-2">* Items marked "To Be Quoted" will be manually verified by our team within 2 hours.</p>
-                    <a href="/bom" class="btn btn-secondary mt-3">Upload Another BOM</a>
+                    <h4 style="text-align:right; margin-top:30px;">Estimated Total: <span style="color: green;">${total_amount:.2f}</span></h4>
+                    <p style="color: #666; font-size:14px; margin-top:10px;">* Items marked "To Be Quoted" will be manually verified by our team within 2 hours.</p>
+                    <a href="/bom" style="display:inline-block; margin-top:20px; padding:10px 20px; background:#6c757d; color:white; text-decoration:none; border-radius:5px;">Upload Another BOM</a>
                 </div>
                 """
             except Exception as e:
@@ -1347,12 +1395,19 @@ def bom_quote():
     <html><head><title>BOM Quick Quote | QuarkTwin</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
     <body class="p-5 bg-light"><div class="container" style="max-width: 600px;">
         <a href="/" class="btn btn-outline-secondary mb-4">← Back to Home</a>
-        <div class="card shadow-sm p-5 text-center">
-            <h2 class="mb-3">📁 BOM Quick Quote</h2>
-            <p class="text-muted">Upload your Excel BOM, and our AI engine will instantly match our inventory and quote you the best price.</p>
+        <div class="card shadow-sm p-5">
+            <h2 class="mb-3 text-center">📁 BOM Quick Quote</h2>
+            <p class="text-muted text-center">Upload your Excel BOM. Our AI engine will instantly match inventory and we'll email you the final quote.</p>
             <form method="POST" enctype="multipart/form-data" class="mt-4">
-                <input type="file" name="bom_file" class="form-control form-control-lg mb-3" accept=".xlsx, .xls" required>
-                <button type="submit" class="btn btn-primary btn-lg w-100">🚀 Upload & Get Quote</button>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Your Business Email</label>
+                    <input type="email" name="customer_email" class="form-control form-control-lg" placeholder="you@company.com" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Upload Excel BOM</label>
+                    <input type="file" name="bom_file" class="form-control form-control-lg" accept=".xlsx, .xls" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg w-100 mt-3">🚀 Upload & Get Quote</button>
             </form>
         </div>
     </div></body></html>
