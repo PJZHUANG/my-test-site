@@ -1483,7 +1483,8 @@ def stripe_webhook():
         session = event['data']['object']
         
         # 获取订单ID（我们在之前创建结账时，把 order_id 放在了 client_reference_id 里）
-        order_id = session.get('client_reference_id')
+        # 🚀 修复 Stripe 库版本更新导致的 get 方法报错
+        order_id = session['client_reference_id'] if 'client_reference_id' in session else None
         
         if order_id:
             try:
