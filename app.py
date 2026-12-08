@@ -1499,6 +1499,36 @@ def stripe_webhook():
                 print(f"数据库更新失败: {str(e)}")
                 
     return jsonify(success=True)
+# ==========================================
+# 🚀 核心：全站极速搜索 API
+# ==========================================
+@app.route('/api/search')
+def api_search():
+    query = request.args.get('q', '').strip()
+    if not query or len(query) < 2:
+        return jsonify([])
+        
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        # 模糊匹配 名称 或 型号
+        sql = "SELECT id, name, model, price, image_url FROM shop_products WHERE name LIKE %s OR model LIKE %s LIMIT 5"
+        cursor.execute(sql, (f'%{query}%', f'%{query}%'))
+        results = cursor.fetchall()
+        db.close()
+        
+        data = []
+        for row in results:
+            data.append({
+                'id': row[0],
+                'name': row[1],
+                'model': row[2],
+                'price': f"${row[3]}",
+                'image': row[4] if row[4] else ''
+            })
+        return jsonify(data)
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):

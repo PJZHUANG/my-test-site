@@ -108,6 +108,12 @@
     <nav>
         <div class="logo">QuarkTwin</div>
         <div class="nav-links">
+                        <!-- 🚀 极速搜索框 -->
+            <div style="position: relative; display: inline-block; margin-right: 15px;">
+                <input type="text" id="global-search" placeholder="Search Part No... (e.g. STM32)" autocomplete="off" oninput="handleSearch()" style="padding: 8px 15px; border-radius: 20px; border: 1px solid var(--glass-border); background: rgba(255,255,255,0.1); color: white; outline: none; width: 200px; font-size: 14px;">
+                <!-- 搜索结果下拉框 -->
+                <div id="search-results" style="display: none; position: absolute; top: 45px; left: 0; width: 300px; background: #0B1F3A; border: 1px solid var(--primary); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,242,254,0.2); max-height: 400px; overflow-y: auto; z-index: 9999;"></div>
+            </div>
             <a href="#features">Why Us</a>
             <a href="/shop" style="color: var(--primary);">Shop Components</a>
             <a href="#contact">Contact</a>
@@ -497,6 +503,59 @@
                 btn.disabled = false;
             }
         }
+    </script>
+    <script>
+        let searchTimeout = null;
+
+        function handleSearch() {
+            const query = document.getElementById('global-search').value.trim();
+            const resultsDiv = document.getElementById('search-results');
+            
+            if (query.length < 2) {
+                resultsDiv.style.display = 'none';
+                return;
+            }
+
+            // 防抖：停止输入 300 毫秒后再发请求
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                try {
+                    const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                    const data = await res.json();
+                    
+                    if (data.length === 0) {
+                        resultsDiv.innerHTML = '<div style="padding: 15px; color: #888; text-align: center;">No products found.</div>';
+                    } else {
+                        let html = '';
+                        data.forEach(p => {
+                            const img = p.image ? `<img src="${p.image}" style="width: 40px; height: 40px; object-fit: contain; border-radius: 5px; background: rgba(255,255,255,0.1); margin-right: 10px;">` : `<div style="width: 40px; height: 40px; display:flex; align-items:center; justify-content:center; background: rgba(255,255,255,0.1); border-radius: 5px; margin-right: 10px;">🔌</div>`;
+                            html += `
+                                <a href="/product/${p.id}" style="display: flex; align-items: center; padding: 10px 15px; border-bottom: 1px solid rgba(255,255,255,0.1); text-decoration: none; transition: 0.2s;" onmouseover="this.style.background='rgba(0,242,254,0.1)'" onmouseout="this.style.background='transparent'">
+                                    ${img}
+                                    <div style="flex: 1;">
+                                        <div style="color: white; font-weight: bold; font-size: 14px;">${p.model}</div>
+                                        <div style="color: #888; font-size: 12px;">${p.name}</div>
+                                    </div>
+                                    <div style="color: var(--primary); font-weight: bold;">${p.price}</div>
+                                </a>
+                            `;
+                        });
+                        resultsDiv.innerHTML = html;
+                    }
+                    resultsDiv.style.display = 'block';
+                } catch (e) {
+                    console.error("Search error", e);
+                }
+            }, 300);
+        }
+
+        // 点击页面其他地方时，隐藏搜索结果框
+        document.addEventListener('click', function(e) {
+            const searchContainer = document.getElementById('global-search').parentElement;
+            if (!searchContainer.contains(e.target)) {
+                document.getElementById('search-results').style.display = 'none';
+            }
+        });
     </script>
 </body>
 </html>
