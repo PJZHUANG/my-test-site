@@ -1412,6 +1412,52 @@ QuarkTwin Sales Team
         </div>
     </div></body></html>
     """
+# ==========================================
+# 🚀 黑科技：退出意图弹窗捕获接口
+# ==========================================
+@app.route('/api/exit_capture', methods=['POST'])
+def exit_capture():
+    data = request.get_json()
+    email = data.get('email', '')
+    
+    if not email or '@' not in email:
+        return jsonify({"status": "error", "message": "Invalid email"}), 400
+        
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        # 存入数据库，标记为“流失挽回客户”
+        cursor.execute("INSERT INTO customers (name, email, message, assigned_to, ai_tag) VALUES (%s, %s, %s, 'Unassigned', '高意向-挽回')", 
+                       ("Exit Popup Lead", email, "Captured via Exit Intent Popup with 5% discount code."))
+        db.commit()
+        db.close()
+        
+        # 🚀 自动给他发一封带折扣码的邮件
+        try:
+            context = ssl._create_unverified_context()
+            server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
+            server.login(SMTP_USER, SMTP_PASS)
+            
+            email_body = f"""Dear Customer,
+
+Before you go, here is a special 5% discount code just for you: WELCOME5
+
+Use this code at checkout for your first order. If you have any specific part requirements, simply reply to this email.
+
+Best Regards,
+QuarkTwin Sales Team
+"""
+            msg = MIMEText(email_body, 'plain', 'utf-8')
+            msg['Subject'] = Header("Wait! Here is a 5% Discount for QuarkTwin", 'utf-8')
+            msg['From'] = SMTP_USER
+            msg['To'] = email
+            server.sendmail(SMTP_USER, [email], msg.as_string())
+            server.quit()
+        except: pass
+        
+        return jsonify({"status": "success", "message": "Discount code sent!"})
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
