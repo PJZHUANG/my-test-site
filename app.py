@@ -1458,6 +1458,46 @@ QuarkTwin Sales Team
         return jsonify({"status": "success", "message": "Discount code sent!"})
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
+# ==========================================
+# 🚀 金融级：Stripe Webhook 支付回调监听
+# ==========================================
+STRIPE_WEBHOOK_SECRET = os.environ.get('STRIPE_WEBHOOK_SECRET', '')
+
+@app.route('/stripe_webhook', methods=['POST'])
+def stripe_webhook():
+    payload = request.get_data(as_text=True)
+    sig_header = request.headers.get('Stripe-Signature')
+
+    try:
+        # 🛡️ 核心安全验证：防止黑客伪造 Stripe 发假消息
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, STRIPE_WEBHOOK_SECRET
+        )
+    except ValueError as e:
+        return "Invalid payload", 400
+    except stripe.error.SignatureVerificationError as e:
+        return "Invalid signature", 400
+
+    # 处理结账完成事件
+    if event['type'] == 'checkout.session.completed':
+        session = event['data']['object']
+        
+        # 获取订单ID（我们在之前创建结账时，把 order_id 放在了 client_reference_id 里）
+        order_id = session.get('client_reference_id')
+        
+        if order_id:
+            try:
+                db = get_db()
+                cursor = db.cursor()
+                # 直接把状态改成 Paid
+                cursor.execute("UPDATE shop_orders SET status = 'Paid' WHERE id = %s", (order_id,))
+                db.commit()
+                db.close()
+                print(f"✅ Webhook 收到 Stripe 打款通知，订单 {order_id} 状态已改为 Paid")
+            except Exception as e:
+                print(f"数据库更新失败: {str(e)}")
+                
+    return jsonify(success=True)
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
