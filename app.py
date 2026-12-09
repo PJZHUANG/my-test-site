@@ -883,43 +883,35 @@ def robots():
 
 @app.route('/sitemap.xml')
 def sitemap():
-    try:
-        db = get_db()
-        cursor = db.cursor()
-        # 1. 安全获取产品
-        cursor.execute("SELECT id FROM shop_products")
-        products = cursor.fetchall()
-        db.close()
-        
-        # 🚀 2. 博客先给个空列表防报错（因为之前查博客会导致数据库断连）
-        blogs = []
-        
-        # 3. 开始拼装
-        xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-        xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        
-        # 首页与多语言版本（把之前漏掉的补回来）
-        xml += '  <url>\n    <loc>https://pjzhuang.com/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
-        xml += '  <url>\n    <loc>https://pjzhuang.com/es/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
-        xml += '  <url>\n    <loc>https://pjzhuang.com/fr/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
-        xml += '  <url>\n    <loc>https://pjzhuang.com/zh/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
-        
-        # 商城和博客主页
-        xml += '  <url>\n    <loc>https://pjzhuang.com/shop</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
-        xml += '  <url>\n    <loc>https://pjzhuang.com/blog</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
-        
-        # 循环产品
-        for p in products:
-            xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
-            
-        # 循环博客（因为 blogs 是空的，所以这里啥也不生成，不会报错）
-        for b in blogs:
-            xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
-            
-        xml += '</urlset>'
-        return Response(xml, mimetype='application/xml')
-    except Exception as e:
-        return f"<h2>Sitemap Error: {str(e)}</h2>", 500
+    # 纯静态返回，不用数据库，不用变量，无懈可击
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://pjzhuang.com/</loc>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://pjzhuang.com/es/</loc>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://pjzhuang.com/fr/</loc>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://pjzhuang.com/zh/</loc>
+    <changefreq>daily</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://pjzhuang.com/shop</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+</urlset>""", 200, {'Content-Type': 'application/xml'}
 
 # 🚀 后台：文章列表与一键 AI 生成
 @app.route('/admin/blog', methods=['GET', 'POST'])
