@@ -94,7 +94,11 @@ def mask_email(email):
 # 1. 前台首页与询盘
 # ==========================================
 @app.route('/')
-def index():
+@app.route('/<lang>/')
+def index(lang='en'):
+    if lang not in ['en', 'es', 'fr', 'zh']:
+        lang = 'en'
+    session['lang'] = lang # 把当前语言存入session
     num1 = random.randint(1, 10)
     num2 = random.randint(1, 10)
     session['captcha_answer'] = num1 + num2
@@ -102,20 +106,15 @@ def index():
     try:
         db = get_db()
         cursor = db.cursor()
-        # 查最新 3 个产品
         cursor.execute("SELECT id, name, model, price, stock FROM shop_products ORDER BY id DESC LIMIT 3")
         featured_products = cursor.fetchall()
-        
-        # 🚀 新增：查最新 3 篇文章
         cursor.execute("SELECT id, title, created_at FROM blog_posts ORDER BY id DESC LIMIT 3")
         latest_posts = cursor.fetchall()
-        
         db.close()
     except:
         featured_products = []
         latest_posts = []
         
-    # 🚀 把 latest_posts 传给前端
     return render_template('index.html', num1=num1, num2=num2, error=None, featured_products=featured_products, latest_posts=latest_posts)
 
 @app.route('/submit', methods=['POST'])
@@ -884,28 +883,43 @@ def robots():
 
 @app.route('/sitemap.xml')
 def sitemap():
-    db = get_db()
-    cursor = db.cursor()
-    # 每次请求都实时拉取最新的产品库
-    cursor.execute("SELECT id FROM shop_products")
-    products = cursor.fetchall()
-    db.close()
-    
-    xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
-    xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    xml += '  <url>\n    <loc>https://pjzhuang.com/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
-    xml += '  <url>\n    <loc>https://pjzhuang.com/shop</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
-    
-    # 🚀 实时生成每一个产品的链接
-    for p in products:
-        xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
-    cursor.execute("SELECT id FROM blog_posts")
-    blogs = cursor.fetchall()
-    for b in blogs:
-        xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
+    try:
+        db = get_db()
+        cursor = db.cursor()
         
-    xml += '</urlset>'
-    return Response(xml, mimetype='application/xml')
+        # 1. 获取所有产品
+        cursor.execute("SELECT id FROM shop_products")
+        products = cursor.fetchall()
+        
+        # 2. 获取所有博客文章
+        cursor.execute("SELECT id FROM blog_posts")
+        blogs = cursor.fetchall()
+        db.close()
+        
+        # 3. 开始拼装 XML
+        xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+        xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        
+        # 🚀 核心：多语言首页与商城页收录
+        xml += '  <url>\n    <loc>https://pjzhuang.com/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
+        xml += '  <url>\n    <loc>https://pjzhuang.com/es/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
+        xml += '  <url>\n    <loc>https://pjzhuang.com/fr/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
+        xml += '  <url>\n    <loc>https://pjzhuang.com/zh/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
+        xml += '  <url>\n    <loc>https://pjzhuang.com/shop</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
+        xml += '  <url>\n    <loc>https://pjzhuang.com/blog</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
+        
+        # 🚀 独立循环：生成产品链接
+        for p in products:
+            xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
+            
+        # 🚀 独立循环：生成博客链接
+        for b in blogs:
+            xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
+            
+        xml += '</urlset>'
+        return Response(xml, mimetype='application/xml')
+    except Exception as e:
+        return f"<h2>Sitemap Error: {str(e)}</h2>", 500
 
 # 🚀 后台：文章列表与一键 AI 生成
 @app.route('/admin/blog', methods=['GET', 'POST'])

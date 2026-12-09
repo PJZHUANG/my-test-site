@@ -100,6 +100,12 @@
         .error-msg { color: #ff4d4f; font-size: 14px; margin-top: 10px; }
         .footer { text-align: center; padding: 40px; color: var(--text-muted); border-top: 1px solid var(--glass-border); font-size: 14px; }
     </style>
+    <!-- 🚀 告诉 Google，这些页面是多语言兄弟版 -->
+    <link rel="alternate" hreflang="en" href="https://pjzhuang.com/" />
+    <link rel="alternate" hreflang="es" href="https://pjzhuang.com/es/" />
+    <link rel="alternate" hreflang="fr" href="https://pjzhuang.com/fr/" />
+    <link rel="alternate" hreflang="zh" href="https://pjzhuang.com/zh/" />
+    <link rel="alternate" hreflang="x-default" href="https://pjzhuang.com/" />
 </head>
 <body>
     <div class="bg-glow"></div>
@@ -120,11 +126,11 @@
             <a href="/track">Track Order</a>
             <a href="/blog">Tech Blog</a>
             <div style="display: inline-block; margin-left: 20px;">
-                <select onchange="window.location.href='/set_language/'+this.value" style="background: rgba(255, 255, 255, 0.1); color: white; border: 1px solid var(--glass-border); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: bold;">
-                    <option value="en" {% if session.get('lang') == 'en' %}selected{% endif %}>🇬🇧 EN</option>
-                    <option value="es" {% if session.get('lang') == 'es' %}selected{% endif %}>🇪🇸 ES</option>
-                    <option value="fr" {% if session.get('lang') == 'fr' %}selected{% endif %}>🇫🇷 FR</option>
-                    <option value="zh" {% if session.get('lang') == 'zh' %}selected{% endif %}>🇨🇳 中文</option>
+                <select onchange="window.location.href = this.value" style="background: rgba(255, 255, 255, 0.1); color: white; border: 1px solid var(--glass-border); padding: 5px 10px; border-radius: 5px; cursor: pointer; font-weight: bold;">
+                    <option value="/" {% if session.get('lang') == 'en' %}selected{% endif %}>🇬🇧 EN</option>
+                    <option value="/es/" {% if session.get('lang') == 'es' %}selected{% endif %}>🇪🇸 ES</option>
+                    <option value="/fr/" {% if session.get('lang') == 'fr' %}selected{% endif %}>🇫🇷 FR</option>
+                    <option value="/zh/" {% if session.get('lang') == 'zh' %}selected{% endif %}>🇨🇳 中文</option>
                 </select>
                 <style>
                 /* 修复下拉菜单文字颜色和背景 */
