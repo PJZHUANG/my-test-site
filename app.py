@@ -884,23 +884,28 @@ def robots():
 @app.route('/sitemap.xml')
 def sitemap():
     try:
+        # 1. 查产品，用完立刻关闭连接
         db = get_db()
         cursor = db.cursor()
-        
-        # 1. 获取所有产品
         cursor.execute("SELECT id FROM shop_products")
         products = cursor.fetchall()
-        
-        # 2. 获取所有博客文章
-        cursor.execute("SELECT id FROM blog_posts")
-        blogs = cursor.fetchall()
         db.close()
         
+        # 2. 重新连一次数据库，查博客
+        try:
+            db2 = get_db()
+            cursor2 = db2.cursor()
+            cursor2.execute("SELECT id FROM blog_posts")
+            blogs = cursor2.fetchall()
+            db2.close()
+        except Exception:
+            blogs = []
+            
         # 3. 开始拼装 XML
         xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
         xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         
-        # 🚀 核心：多语言首页与商城页收录
+        # 多语言首页与商城
         xml += '  <url>\n    <loc>https://pjzhuang.com/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/es/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/fr/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
@@ -908,11 +913,11 @@ def sitemap():
         xml += '  <url>\n    <loc>https://pjzhuang.com/shop</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/blog</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
         
-        # 🚀 独立循环：生成产品链接
+        # 循环产品
         for p in products:
             xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
             
-        # 🚀 独立循环：生成博客链接
+        # 循环博客
         for b in blogs:
             xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
             
