@@ -147,8 +147,8 @@
 
     <section class="hero">
         <div class="hero-content" data-aos="fade-up" data-aos-duration="1000">
-            <h1>Powering the Future of <br><span>Electronic Innovation</span></h1>
-            <p>Your premier supply chain partner based in Shenzhen. We source, verify, and deliver world-class electronic components to global manufacturers.</p>
+            <h1 id="hero-title" style="font-size: 4rem; font-weight: 800; line-height: 1.2; margin-bottom: 20px;">Powering the Future of <br><span>Electronic Innovation</span></h1>
+            <p id="hero-desc" style="font-size: 1.2rem; color: var(--text-muted); margin-bottom: 40px; max-width: 600px; margin-inline: auto;">Your premier supply chain partner based in Shenzhen. We source, verify, and deliver world-class electronic components to global manufacturers.</p>
             <a href="#contact" class="btn-primary">Request a Quote Now</a>
         </div>
     </section>
@@ -563,6 +563,41 @@
                 document.getElementById('search-results').style.display = 'none';
             }
         });
+    </script>
+    <script>
+        // 获取后端传过来的当前语言
+        const currentLang = "{{ session.get('lang', 'en') }}";
+        
+        // 多语言翻译字典
+        const translations = {
+            'en': {
+                'hero-title': 'Powering the Future of <br><span>Electronic Innovation</span>',
+                'hero-desc': 'Your premier supply chain partner based in Shenzhen. We source, verify, and deliver world-class electronic components to global manufacturers.'
+            },
+            'fr': {
+                'hero-title': 'Propulser l\'avenir de <br><span>l\'innovation électronique</span>',
+                'hero-desc': 'Votre partenaire privilégié en chaîne d\'approvisionnement basé à Shenzhen. Nous sourçons, vérifions et livrons des composants électroniques de classe mondiale aux fabricants du monde entier.'
+            },
+            'es': {
+                'hero-title': 'Impulsando el futuro de <br><span>la innovación electrónica</span>',
+                'hero-desc': 'Su socio principal de la cadena de suministro con sede en Shenzhen. Buscamos, verificamos y entregamos componentes electrónicos de clase mundial a fabricantes globales.'
+            },
+            'zh': {
+                'hero-title': '驱动未来的<br><span>电子创新</span>',
+                'hero-desc': '您位于深圳的首选供应链合作伙伴。我们为全球制造商寻找、验证并交付世界一流的电子元器件。'
+            }
+        };
+
+        // 执行翻译替换
+        if (translations[currentLang]) {
+            const langData = translations[currentLang];
+            for (let key in langData) {
+                const element = document.getElementById(key);
+                if (element) {
+                    element.innerHTML = langData[key];
+                }
+            }
+        }
     </script>
 </body>
 </html>
