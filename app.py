@@ -1529,6 +1529,158 @@ def api_search():
         return jsonify(data)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+# 🚀 1. 业务员配置自动营销任务的页面
+@app.route('/admin/marketing_automation', methods=['GET', 'POST'])
+def marketing_automation():
+    if not session.get('logged_in'):
+        return redirect(url_for('login'))
+        
+    db = get_db()
+    cursor = db.cursor()
+    
+    # 添加新任务
+    if request.method == 'POST':
+        target_ids = request.form.getlist('target_ids') # 接收多选的客户ID
+        if target_ids:
+            ids_str = ','.join(target_ids)
+            send_hour = int(request.form['send_hour'])
+            send_minute = int(request.form['send_minute'])
+            
+            cursor.execute("INSERT INTO marketing_campaigns (sales_username, target_ids, send_hour, send_minute) VALUES (%s, %s, %s, %s)",
+                           (session.get('username'), ids_str, send_hour, send_minute))
+            db.commit()
+            log_action("创建了新的自动营销任务")
+            
+    # 删除任务
+    if request.args.get('delete'):
+        cursor.execute("DELETE FROM marketing_campaigns WHERE id = %s", (request.args.get('delete'),))
+        db.commit()
+        
+    # 获取业务员名下的客户（老板看全部，业务员看自己的）
+    if session.get('role') == 'boss':
+        cursor.execute("SELECT id, name, email FROM customers WHERE status != 'Closed'")
+    else:
+        cursor.execute("SELECT id, name, email FROM customers WHERE assigned_to = %s AND status != 'Closed'", (session.get('username'),))
+    customers = cursor.fetchall()
+    
+    # 获取当前业务员的任务列表
+    cursor.execute("SELECT id, target_ids, send_hour, send_minute FROM marketing_campaigns WHERE sales_username = %s", (session.get('username'),))
+    campaigns = cursor.fetchall()
+    db.close()
+    
+    # 渲染 HTML（极简版）
+    cust_options = "".join([f"<option value='{c[0]}'>{c[1]} ({c[2]})</option>" for c in customers])
+    camp_html = ""
+    for camp in campaigns:
+        camp_html += f"""
+        <tr>
+            <td>每天 {camp[2]:02d}:{camp[3]:02d}</td>
+            <td>包含 {len(camp[1].split(','))} 个客户</td>
+            <td><a href="/admin/marketing_automation?delete={camp[0]}" class="btn btn-danger btn-sm" onclick="return confirm('确定删除此任务？');">🗑️ 删除</a></td>
+        </tr>
+        """
+        
+    return f"""
+    <html><head><title>自动营销任务</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container">
+        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
+        <h2 class="mb-4">🤖 自动营销任务配置</h2>
+        
+        <div class="card mb-4 shadow-sm"><div class="card-body">
+            <form method="POST">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">1. 选择要唤醒的客户（按住 Ctrl 可多选）</label>
+                    <select name="target_ids" class="form-select" multiple size="5" required>
+                        {cust_options}
+                    </select>
+                </div>
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">2. 设置每天发送时间</label>
+                        <div class="d-flex gap-2">
+                            <input type="number" name="send_hour" class="form-control" min="0" max="23" placeholder="时 (0-23)" required>
+                            <input type="number" name="send_minute" class="form-control" min="0" max="59" placeholder="分 (0-59)" required>
+                        </div>
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <button type="submit" class="btn btn-success w-100 py-2">➕ 添加自动营销任务</button>
+                    </div>
+                </div>
+            </form>
+        </div></div>
+
+        <h4>我目前的自动营销任务</h4>
+        <table class="table table-bordered bg-white shadow-sm">
+            <thead class="table-dark"><tr><th>发送时间</th><th>目标客户数</th><th>操作</th></tr></thead>
+            <tbody>{camp_html if camp_html else '<tr><td colspan="3" class="text-center text-muted">暂无任务</td></tr>'}</tbody>
+        </table>
+    </div></body></html>
+    """
+
+# 🚀 2. 提供后台数据接口给定时脚本调用
+@app.route('/api/run_marketing_campaigns')
+def run_marketing_campaigns():
+    # 这个接口只有内部脚本能调，不需要登录，加上一个安全密钥
+    if request.args.get('key') != 'quarktwin_secret_2026':
+        return "Access Denied", 403
+        
+    db = get_db()
+    cursor = db.cursor()
+    
+    from datetime import datetime
+    now = datetime.now()
+    current_hour = now.hour
+    current_minute = now.minute
+    today = now.strftime('%Y-%m-%d')
+    
+    # 查找匹配当前时间，且今天还没发过的任务
+    cursor.execute("""
+        SELECT id, target_ids, sales_username FROM marketing_campaigns 
+        WHERE send_hour = %s AND send_minute = %s AND (last_sent_date IS NULL OR last_sent_date != %s)
+    """, (current_hour, current_minute, today))
+    campaigns = cursor.fetchall()
+    
+    count = 0
+    for camp in campaigns:
+        cid, target_ids, sales_username = camp
+        id_list = target_ids.split(',')
+        
+        for cust_id in id_list:
+            cursor.execute("SELECT name, email, message FROM customers WHERE id = %s", (cust_id,))
+            cust = cursor.fetchone()
+            if not cust: continue
+            
+            cust_name, cust_email, cust_msg = cust
+            
+            # 🧠 AI 生成跟进邮件
+            headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
+            prompt = f"""你是QuarkTwin的外贸销售。客户名字：{cust_name}。他的留言：'{cust_msg}'。
+            请写一封简短的英文跟进邮件，询问他是否还需要帮忙，或者对之前的报价是否满意。直接输出正文。"""
+            data = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "temperature": 0.7}
+            
+            try:
+                res = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=data)
+                ai_content = res.json()['choices'][0]['message']['content']
+                
+                # 发送邮件
+                context = ssl._create_unverified_context()
+                server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
+                server.login(SMTP_USER, SMTP_PASS)
+                msg = MIMEText(ai_content, 'plain', 'utf-8')
+                msg['Subject'] = Header("QuarkTwin - Follow up", 'utf-8')
+                msg['From'] = SMTP_USER
+                msg['To'] = cust_email
+                server.sendmail(SMTP_USER, [cust_email], msg.as_string())
+                server.quit()
+                count += 1
+            except: pass
+            
+        # 标记该任务今天已执行
+        cursor.execute("UPDATE marketing_campaigns SET last_sent_date = %s WHERE id = %s", (today, cid))
+        db.commit()
+        
+    db.close()
+    return f"Executed. Sent {count} emails."
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -1553,6 +1705,7 @@ def admin():
         action_btns = ""
         if session.get('role') == 'boss':
             action_btns = """
+            <a href="/admin/marketing_automation" class="btn btn-warning btn-sm text-dark">🤖 AUTO MARKETING</a>
             <a href="/admin/orders" class="btn btn-primary btn-sm">📦 VIEW ORDERS</a>
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
