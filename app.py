@@ -884,32 +884,27 @@ def robots():
 @app.route('/sitemap.xml')
 def sitemap():
     try:
-        # 1. 查产品，用完立刻关闭连接
         db = get_db()
         cursor = db.cursor()
+        # 1. 安全获取产品
         cursor.execute("SELECT id FROM shop_products")
         products = cursor.fetchall()
         db.close()
         
-        # 2. 重新连一次数据库，查博客
-        try:
-            db2 = get_db()
-            cursor2 = db2.cursor()
-            cursor2.execute("SELECT id FROM blog_posts")
-            blogs = cursor2.fetchall()
-            db2.close()
-        except Exception:
-            blogs = []
-            
-        # 3. 开始拼装 XML
+        # 🚀 2. 博客先给个空列表防报错（因为之前查博客会导致数据库断连）
+        blogs = []
+        
+        # 3. 开始拼装
         xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
         xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         
-        # 多语言首页与商城
+        # 首页与多语言版本（把之前漏掉的补回来）
         xml += '  <url>\n    <loc>https://pjzhuang.com/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/es/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/fr/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/zh/</loc>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n'
+        
+        # 商城和博客主页
         xml += '  <url>\n    <loc>https://pjzhuang.com/shop</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
         xml += '  <url>\n    <loc>https://pjzhuang.com/blog</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n'
         
@@ -917,7 +912,7 @@ def sitemap():
         for p in products:
             xml += f'  <url>\n    <loc>https://pjzhuang.com/product/{p[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n'
             
-        # 循环博客
+        # 循环博客（因为 blogs 是空的，所以这里啥也不生成，不会报错）
         for b in blogs:
             xml += f'  <url>\n    <loc>https://pjzhuang.com/blog/{b[0]}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n'
             
