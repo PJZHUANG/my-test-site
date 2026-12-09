@@ -1703,9 +1703,9 @@ def admin():
         db.close()
         
         action_btns = ""
+        <a href="/admin/marketing_automation" class="btn btn-warning btn-sm text-dark">🤖 AUTO MARKETING</a>
         if session.get('role') == 'boss':
-            action_btns = """
-            <a href="/admin/marketing_automation" class="btn btn-warning btn-sm text-dark">🤖 AUTO MARKETING</a>
+            action_btns += """
             <a href="/admin/orders" class="btn btn-primary btn-sm">📦 VIEW ORDERS</a>
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
