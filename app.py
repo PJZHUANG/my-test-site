@@ -604,13 +604,17 @@ def checkout():
     total_amount = 0
     line_items = []
     for pid, qty in cart.items():
-        cursor.execute("SELECT name, price FROM shop_products WHERE id = %s", (pid,))
+        cursor.execute("SELECT name, price, stock FROM shop_products WHERE id = %s", (pid,)) # 🚀 查询时带上 stock
         product = cursor.fetchone()
         if product:
-            price = product[1]
+            name, price, stock = product
+            # 🚀 核心拦截：如果库存不够，直接打回！
+            if stock < qty:
+                return f"<h2 style='text-align:center; margin-top:100px;'>Sorry, only {stock} units of '{name}' are in stock. Please update your cart. <a href='/cart'>Back to Cart</a></h2>"
+                
             total_amount += price * qty
             line_items.append({
-                'price_data': {'currency': 'usd', 'product_data': {'name': product[0]}, 'unit_amount': int(float(price) * 100)},
+                'price_data': {'currency': 'usd', 'product_data': {'name': name}, 'unit_amount': int(float(price) * 100)},
                 'quantity': qty,
             })
     cursor.execute("INSERT INTO shop_orders (customer_email, total_amount, status) VALUES (%s, %s, 'Pending Payment')", (email, total_amount))
@@ -1496,13 +1500,23 @@ def stripe_webhook():
             try:
                 db = get_db()
                 cursor = db.cursor()
-                # 直接把状态改成 Paid
+                # 1. 更新订单状态
                 cursor.execute("UPDATE shop_orders SET status = 'Paid' WHERE id = %s", (order_id,))
+                
+                # 🚀 2. 核心：扣减库存！
+                # 先查出这个订单里买了哪些东西
+                cursor.execute("SELECT product_id, quantity FROM shop_order_items WHERE order_id = %s", (order_id,))
+                items = cursor.fetchall()
+                for item in items:
+                    pid, qty = item
+                    # 减去对应的库存
+                    cursor.execute("UPDATE shop_products SET stock = stock - %s WHERE id = %s", (qty, pid))
+                    
                 db.commit()
                 db.close()
-                print(f"✅ Webhook 收到 Stripe 打款通知，订单 {order_id} 状态已改为 Paid")
+                print(f"✅ 数据库更新成功，订单 {order_id} 已变更为 Paid，并成功扣减库存！")
             except Exception as e:
-                print(f"数据库更新失败: {str(e)}")
+                print(f"❌ 数据库更新失败: {str(e)}")
                 
     return jsonify(success=True)
 # ==========================================

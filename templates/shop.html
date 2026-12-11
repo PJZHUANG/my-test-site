@@ -80,10 +80,22 @@
                 <div class="p-bottom">
                     <div>
                         <div class="p-price">${{ product[3] }}</div>
-                        <span class="p-stock">In Stock: {{ product[4] }}</span>
+                        <span class="p-stock" style="color: {% if product[4] <= 0 %}#ff4d4f{% elif product[4] < 10 %}#ffc107{% else %}#00f2fe{% endif %}; font-weight: bold;">
+    {% if product[4] <= 0 %}
+        ❌ Out of Stock
+    {% elif product[4] < 10 %}
+        🔥 Only {{ product[4] }} left!
+    {% else %}
+        In Stock: {{ product[4] }}
+    {% endif %}
+</span>
                     </div>
                     <!-- 保留原有的加购跳转路径 -->
-                    <a href="/add_to_cart/{{ product[0] }}" class="btn-add">Add to Cart</a>
+                    {% if product[4] <= 0 %}
+                        <button class="btn-add" style="background: #333; color: #888; cursor: not-allowed; border: 1px solid #333;" disabled>Out of Stock</button>
+                    {% else %}
+                        <a href="/add_to_cart/{{ product[0] }}" class="btn-add">Add to Cart</a>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}
