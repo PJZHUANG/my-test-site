@@ -1755,8 +1755,10 @@ def admin():
         sales_users = [u[0] for u in cursor.fetchall()]
         db.close()
         
+        # 🚀 顶部按钮优化：使用 flex-wrap 自动换行
         action_btns = """
-        <a href="/admin/marketing_automation" class="btn btn-warning btn-sm text-dark">AUTO MARKETING</a>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a href="/admin/marketing_automation" class="btn btn-warning btn-sm fw-bold text-dark">AUTO MARKETING</a>
         """
         if session.get('role') == 'boss':
             action_btns += """
@@ -1766,76 +1768,120 @@ def admin():
             <a href="/admin/users" class="btn btn-primary btn-sm">👥 EMPLOYEES</a>
             <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
             <a href="/admin/audit_logs" class="btn btn-dark btn-sm">👁️ AUDIT LOGS</a>
-            <a href="/admin/blog" style="background-color: #e83e8c; color: white; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 16px; margin-right: 10px;">✍️ AI CONTENT ENGINE</a>
-            <a href="/admin/performance" class="btn btn-success btn-sm">🏆 SALES PERFORMANCE</a>
+            <a href="/admin/blog" class="btn btn-sm" style="background-color: #e83e8c; color: white;">✍️ AI CONTENT</a>
+            <a href="/admin/performance" class="btn btn-success btn-sm">🏆 SALES PERF</a>
             <a href="/export" class="btn btn-secondary btn-sm">📥 EXPORT EXCEL</a>
             """
+        action_btns += "</div>"
         
         html = f"""
-        <html><head><title>QuarkTwin Admin</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-        <body class="p-5 bg-light"><div class="container">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2>Welcome, {session.get('username')} ({session.get('role')})</h2>
-            <div>{action_btns}<a href="/logout" class="btn btn-dark btn-sm">🔒 LOG OUT</a></div>
-        </div>
-        <div class="row mb-4">
-            <div class="col-md-4"><div class="card bg-primary text-white text-center p-3"><h5>总询盘</h5><h2>{total_count}</h2></div></div>
-            <div class="col-md-4"><div class="card bg-warning text-dark text-center p-3"><h5>待处理</h5><h2>{pending_count}</h2></div></div>
-            <div class="col-md-4"><div class="card bg-success text-white text-center p-3"><h5>已成交</h5><h2>{closed_count}</h2></div></div>
-        </div>
-        <table class="table table-bordered table-hover bg-white shadow-sm align-middle">
-            <thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>AI 标签</th><th>负责人</th><th>状态流转</th><th>操作</th></tr></thead><tbody>
+        <html><head><title>QuarkTwin Admin</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <style>
+            body {{ background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }}
+            .table-container {{ overflow-x: auto; }}
+            .table th, .table td {{ white-space: nowrap; vertical-align: middle; }}
+            .action-cell {{ display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }}
+        </style>
+        </head>
+        <body class="p-4">
+        <div class="container-fluid">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+                <h2 class="m-0 fw-bold text-dark">Welcome, {session.get('username')} <span class="badge bg-secondary fs-6">{session.get('role')}</span></h2>
+                <a href="/logout" class="btn btn-dark btn-sm px-4">🔒 LOG OUT</a>
+            </div>
+            
+            {action_btns}
+            
+            <div class="row mb-4 g-3">
+                <div class="col-md-4"><div class="card bg-primary text-white text-center p-3 shadow-sm border-0 rounded-3"><h5>总询盘</h5><h2 class="m-0 fw-bold">{total_count}</h2></div></div>
+                <div class="col-md-4"><div class="card bg-warning text-dark text-center p-3 shadow-sm border-0 rounded-3"><h5>待处理</h5><h2 class="m-0 fw-bold">{pending_count}</h2></div></div>
+                <div class="col-md-4"><div class="card bg-success text-white text-center p-3 shadow-sm border-0 rounded-3"><h5>已成交</h5><h2 class="m-0 fw-bold">{closed_count}</h2></div></div>
+            </div>
+
+            <div class="card shadow-sm border-0 rounded-3">
+                <div class="table-container">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-dark">
+                            <tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>AI 标签</th><th>负责人</th><th>状态</th><th style="min-width: 250px;">操作</th></tr>
+                        </thead>
+                        <tbody>
         """
         for row in rows:
-            # 如果当前登录的不是老板，把邮箱脱敏
             display_email = row[2] if session.get('role') == 'boss' else mask_email(row[2])
             status = row[4]
+            
+            # 状态流转下拉框
             status_html = f"""
-            <select onchange="window.location.href='/update_status/{row[0]}/'+this.value" class="form-select form-select-sm">
+            <select onchange="window.location.href='/update_status/{row[0]}/'+this.value" class="form-select form-select-sm" style="width: 110px;">
                 <option value="Pending" {'selected' if status=='Pending' else ''}>Pending</option>
                 <option value="Contacted" {'selected' if status=='Contacted' else ''}>Contacted</option>
                 <option value="Quoted" {'selected' if status=='Quoted' else ''}>Quoted</option>
                 <option value="Closed" {'selected' if status=='Closed' else ''}>Closed</option>
             </select>
             """
+            
+            # 负责人分配下拉框
             assigned = row[5]
             if session.get('role') == 'boss':
                 options = ''.join([f"<option value='{u}' {'selected' if assigned==u else ''}>{u}</option>" for u in sales_users])
                 assigned_html = f"""
-                <select onchange="window.location.href='/assign/{row[0]}/'+this.value" class="form-select form-select-sm">
-                    <option value="Unassigned" {'selected' if assigned=='Unassigned' else ''}>Unassigned</option>
+                <select onchange="window.location.href='/assign/{row[0]}/'+this.value" class="form-select form-select-sm" style="width: 100px;">
+                    <option value="Unassigned" {'selected' if assigned=='Unassigned' else ''}>None</option>
                     {options}
                 </select>
                 """
             else:
                 assigned_html = f"<span class='badge bg-info text-dark'>{assigned}</span>"
+
+            # 操作按钮群（用 Flex 布局包裹）
+            action_btn = f"""
+            <div class="action-cell">
+                <a href="/ai_reply/{row[0]}" class="btn btn-sm text-white" style="background-color: #6f42c1;">🤖 AI 回复</a>
+                <a href="/admin/follow_up/{row[0]}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
+                <a href="/admin/analyze_customer/{row[0]}" class="btn btn-warning btn-sm text-dark">🧠 分析</a>
                 
-            action_btn = f'''
-            <a href="/ai_reply/{row[0]}" class="btn btn-purple btn-sm" style="background-color: #6f42c1; color: white;">🤖 AI 写回复</a>
-            <a href="/admin/follow_up/{row[0]}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
-            <form action="/admin/send_quote/{row[0]}" method="POST" style="display:inline-block; margin:0;">
-                <input type="text" name="product" placeholder="Model" required style="width:60px; padding:4px; margin-top:2px;">
-                <input type="number" step="0.01" name="amount" placeholder="$" required style="width:50px; padding:4px; margin-top:2px;">
-                <button type="submit" style="background-color: #198754; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; margin-top:2px;">📄 报价</button>
-            </form>
-            '''
-            action_btn += f' <a href="/admin/analyze_customer/{row[0]}" class="btn btn-warning btn-sm" style="color:black;">🧠 AI 分析</a>'
+                <!-- 报价表单优化排版 -->
+                <form action="/admin/send_quote/{row[0]}" method="POST" class="d-flex gap-1 m-0" style="max-width: 220px;">
+                    <input type="text" name="product" placeholder="Model" required class="form-control form-control-sm" style="width: 70px;">
+                    <input type="number" step="0.01" name="amount" placeholder="$" required class="form-control form-control-sm" style="width: 60px;">
+                    <button type="submit" class="btn btn-success btn-sm">📄 报价</button>
+                </form>
+            </div>
+            """
             
-            # 获取标签，如果没有就显示未分类
+            # 标签渲染
             tag = row[7] if len(row) > 7 and row[7] else '未分类'
-            
-            # 根据标签颜色高亮
             tag_color = "secondary"
             if "高意向" in tag: tag_color = "success"
             elif "垃圾" in tag: tag_color = "danger"
             elif "比价" in tag: tag_color = "warning"
             elif "技术" in tag: tag_color = "info"
-            
             tag_html = f"<span class='badge bg-{tag_color}'>{tag}</span>"
-            image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 50px;"></a>' if row[6] else ''
-            html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{display_email}</td><td>{row[3]} {image_thumb}</td><td>{tag_html}</td><td>{assigned_html}</td><td>{status_html}</td><td>{action_btn}</td></tr>"
-        
-        html += "</tbody></table></div></body></html>"
+            
+            image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 40px; border-radius: 5px; margin-top: 5px;"></a>' if row[6] else ''
+            
+            html += f"""
+            <tr>
+                <td>{row[0]}</td>
+                <td class="fw-bold">{row[1]}</td>
+                <td>{display_email}</td>
+                <td><div style="max-width: 250px; white-space: normal; font-size: 14px;">{row[3]} {image_thumb}</div></td>
+                <td>{tag_html}</td>
+                <td>{assigned_html}</td>
+                <td>{status_html}</td>
+                <td>{action_btn}</td>
+            </tr>
+            """
+            
+        html += """
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        </body>
+        </html>
+        """
         return html
     except Exception as e:
         return f"<h2>Database Error: {str(e)}</h2>", 500
