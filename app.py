@@ -710,12 +710,13 @@ def admin_products():
     cursor.execute("SELECT id, name, model, price, stock FROM shop_products ORDER BY id DESC")
     products = cursor.fetchall()
     db.close()
+    
     html = """
     <html><head><title>Products</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
     <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">🛒 Product Management</h2>
-    <a href="/admin" class="btn btn-secondary mb-3">← Back</a>
+    <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
+    
     <div class="card mb-4 shadow-sm"><div class="card-body"><h5>Add New Product</h5>
-    <!-- 🚀 核心：必须加 enctype，否则无法传图 -->
     <form action="/admin/products/add" method="POST" enctype="multipart/form-data"><div class="row g-2">
     <div class="col-md-3"><input type="text" name="name" class="form-control" placeholder="Product Name" required></div>
     <div class="col-md-3"><input type="text" name="model" class="form-control" placeholder="Model" required></div>
@@ -725,13 +726,25 @@ def admin_products():
     </div>
     <div class="mt-2"><input type="text" name="description" class="form-control" placeholder="Short Description" required></div>
     <div class="mt-2"><input type="text" name="specs" class="form-control" placeholder='Tech Specs JSON (e.g. {"Voltage":"3.3V"})' required></div>
-    <!-- 🚀 新增：图片上传框 -->
     <div class="mt-2"><input type="file" name="product_image" class="form-control" accept="image/*" required></div>
     </form>
-    </div></div><table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Model</th><th>Price</th><th>Stock</th></tr></thead><tbody>
+    </div></div>
+    
+    <table class="table table-bordered bg-white shadow-sm align-middle"><thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Model</th><th>Price ($)</th><th>Stock</th><th>Action</th></tr></thead><tbody>
     """
     for row in products:
-        html += f"<tr><td>{row[0]}</td><td>{row[1]}</td><td>{row[2]}</td><td>${row[3]}</td><td>{row[4]}</td></tr>"
+        html += f"""
+        <tr>
+            <form action="/admin/products/edit/{row[0]}" method="POST">
+                <td>{row[0]}</td>
+                <td>{row[1]}</td>
+                <td>{row[2]}</td>
+                <td><input type="number" step="0.01" name="price" value="{row[3]}" class="form-control form-control-sm" style="width: 100px;" required></td>
+                <td><input type="number" name="stock" value="{row[4]}" class="form-control form-control-sm" style="width: 100px;" required></td>
+                <td><button type="submit" class="btn btn-primary btn-sm">💾 保存修改</button></td>
+            </form>
+        </tr>
+        """
     html += "</tbody></table></div></body></html>"
     return html
 
@@ -760,6 +773,26 @@ def add_product():
                    (request.form['name'], request.form['model'], request.form['price'], request.form['stock'], request.form['description'], specs, image_url))
     db.commit()
     db.close()
+    return redirect(url_for('admin_products'))
+    # 🚀 一键修改产品价格与库存
+@app.route('/admin/products/edit/<int:product_id>', methods=['POST'])
+def edit_product(product_id):
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    new_price = request.form['price']
+    new_stock = request.form['stock']
+    
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("UPDATE shop_products SET price = %s, stock = %s WHERE id = %s", (new_price, new_stock, product_id))
+        db.commit()
+        db.close()
+        log_action(f"修改了产品 ID {product_id} 的价格为 ${new_price}，库存为 {new_stock}")
+    except Exception as e:
+        return f"<h2>Error: {str(e)}</h2>"
+        
     return redirect(url_for('admin_products'))
 
 @app.route('/admin/dashboard')
