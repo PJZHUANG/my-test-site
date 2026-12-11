@@ -141,6 +141,7 @@ def submit():
                 file.save(save_path)
                 image_url = f"/static/uploads/{filename}"
                 
+                # 🚀 核心：全自动平均分配（轮询机制）
         db = get_db()
         cursor = db.cursor()
         cursor.execute("SELECT username FROM users WHERE role = 'sales' ORDER BY id")
@@ -148,10 +149,13 @@ def submit():
         
         assigned_to = 'Unassigned'
         if sales_users:
+            # 查一下现在的总客户数，用来做取模运算（保证绝对均匀）
             cursor.execute("SELECT COUNT(*) FROM customers")
-            total = cursor.fetchone()[0]
-            assigned_to = sales_users[total % len(sales_users)]
+            total_customers = cursor.fetchone()[0]
+            # 取余数轮流分配，比如 3 个业务员：(0%3=0),(1%3=1),(2%3=2),(3%3=0)
+            assigned_to = sales_users[total_customers % len(sales_users)]
             
+        # 把记录存入数据库
         cursor.execute("INSERT INTO customers (name, email, message, assigned_to, image_url) VALUES (%s, %s, %s, %s, %s)", (name, email, message, assigned_to, image_url))
         db.commit()
         db.close()
@@ -159,7 +163,15 @@ def submit():
         # 🚀 企业微信报警
         if WEBHOOK_URL:
             try:
-                alert_data = {"msgtype": "markdown", "markdown": {"content": f"### 🚨 新询盘！\n> **客户**：{name}\n> **邮箱**：{email}\n> **需求**：{message}"}}
+                if assigned_to != 'Unassigned':
+                    alert_msg = f"### 🎯 你有一条新询盘！\n> **客户名字**：{name}\n> **客户邮箱**：{email}\n> **需求**：{message}\n> **分配给了**：<font color=\"info\">{assigned_to}</font>\n\n[点击进入后台处理](https://pjzhuang.com/admin)"
+                else:
+                    alert_msg = f"### 🚨 公共池新询盘（无人认领）！\n> **客户名字**：{name}\n> **需求**：{message}\n\n请老板尽快在后台分配！"
+
+                alert_data = {
+                    "msgtype": "markdown", 
+                    "markdown": {"content": alert_msg}
+                }
                 requests.post(WEBHOOK_URL, json=alert_data)
             except: pass
 
