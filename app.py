@@ -130,6 +130,9 @@ def submit():
         name = request.form['name']
         email = request.form['email']
         message = request.form['message']
+        company = request.form.get('company', '')
+        phone = request.form.get('phone', '')
+        country = request.form.get('country', '')
         
         image_url = ""
         if 'chip_image' in request.files:
@@ -141,89 +144,39 @@ def submit():
                 file.save(save_path)
                 image_url = f"/static/uploads/{filename}"
                 
-                # 🚀 核心：全自动平均分配（轮询机制）
         db = get_db()
         cursor = db.cursor()
+        
+        # 🚀 自动分配逻辑
         cursor.execute("SELECT username FROM users WHERE role = 'sales' ORDER BY id")
         sales_users = [u[0] for u in cursor.fetchall()]
         
         assigned_to = 'Unassigned'
         if sales_users:
-            # 查一下现在的总客户数，用来做取模运算（保证绝对均匀）
             cursor.execute("SELECT COUNT(*) FROM customers")
             total_customers = cursor.fetchone()[0]
-            # 取余数轮流分配，比如 3 个业务员：(0%3=0),(1%3=1),(2%3=2),(3%3=0)
             assigned_to = sales_users[total_customers % len(sales_users)]
             
-        # 把记录存入数据库
-        cursor.execute("INSERT INTO customers (name, email, message, assigned_to, image_url) VALUES (%s, %s, %s, %s, %s)", (name, email, message, assigned_to, image_url))
+        # 🚀 插入全量信息
+        cursor.execute("""
+            INSERT INTO customers (name, email, message, company, phone, country, assigned_to, image_url) 
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """, (name, email, message, company, phone, country, assigned_to, image_url))
+        
         db.commit()
         db.close()
 
-        # 🚀 企业微信报警
+        # 🚀 企业微信精准派单通知
         if WEBHOOK_URL:
             try:
                 if assigned_to != 'Unassigned':
-                    alert_msg = f"### 🎯 你有一条新询盘！\n> **客户名字**：{name}\n> **客户邮箱**：{email}\n> **需求**：{message}\n> **分配给了**：<font color=\"info\">{assigned_to}</font>\n\n[点击进入后台处理](https://pjzhuang.com/admin)"
+                    alert_msg = f"### 🎯 你有一条新询盘！\n> **客户**：{name} ({company})\n> **邮箱**：{email}\n> **电话**：{phone}\n> **分配给了**：<font color=\"info\">{assigned_to}</font>\n\n[点击进入后台处理](https://pjzhuang.com/admin)"
                 else:
-                    alert_msg = f"### 🚨 公共池新询盘（无人认领）！\n> **客户名字**：{name}\n> **需求**：{message}\n\n请老板尽快在后台分配！"
-
-                alert_data = {
-                    "msgtype": "markdown", 
-                    "markdown": {"content": alert_msg}
-                }
+                    alert_msg = f"### 🚨 公共池新询盘（无人认领）！\n> **客户**：{name} ({company})\n> **需求**：{message}\n\n请老板尽快在后台分配！"
+                alert_data = {"msgtype": "markdown", "markdown": {"content": alert_msg}}
                 requests.post(WEBHOOK_URL, json=alert_data)
             except: pass
 
-        # 🚀 核心升级：双发邮件
-        try:
-            context = ssl._create_unverified_context()
-            server = smtplib.SMTP_SSL('smtp.qiye.163.com', 465, context=context)
-            server.login(SMTP_USER, SMTP_PASS)
-
-            # 1. 自动回复老外（英文）
-            customer_subject = "QuarkTwin - We have received your inquiry"
-            customer_content = f"""
-Dear {name},
-
-Thank you for contacting QuarkTwin! 
-
-We have successfully received your inquiry regarding your electronic component needs. Our sales team is currently reviewing your request and will get back to you with a professional quotation within 12 hours.
-
-If your request is urgent, please feel free to reply directly to this email.
-
-Best Regards,
-QuarkTwin Sales Team
-https://pjzhuang.com
-"""
-            msg_customer = MIMEText(customer_content, 'plain', 'utf-8')
-            msg_customer['Subject'] = Header(customer_subject, 'utf-8')
-            msg_customer['From'] = SMTP_USER
-            msg_customer['To'] = email
-            server.sendmail(SMTP_USER, [email], msg_customer.as_string())
-
-            # 2. 提醒老板（中文）
-            boss_subject = f"🚨 新询盘提醒：来自 {name}"
-            boss_content = f"""
-老板，您的网站刚刚收到一条新询盘！
-
-【客户名字】：{name}
-【客户邮箱】：{email}
-【需求内容】：{message}
-
-请立刻登录后台系统进行跟进：https://pjzhuang.com/admin
-"""
-            msg_boss = MIMEText(boss_content, 'plain', 'utf-8')
-            msg_boss['Subject'] = Header(boss_subject, 'utf-8')
-            msg_boss['From'] = SMTP_USER
-            msg_boss['To'] = SMTP_USER  # 发给老板自己（也就是发件箱）
-            server.sendmail(SMTP_USER, [SMTP_USER], msg_boss.as_string())
-
-            server.quit()
-        except Exception as e:
-            print("邮件发送失败:", e) # 就算邮件发不出，也不影响网页正常显示Thank you
-
-                # 🚀 核心修改：判断如果是 AJAX 请求，返回 JSON；如果是普通请求，返回 HTML
         if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
             return jsonify({"status": "success", "message": "Inquiry received! We will contact you soon."})
             
@@ -1818,20 +1771,21 @@ def admin():
         db = get_db()
         cursor = db.cursor()
         if session.get('role') == 'boss':
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag FROM customers ORDER BY id DESC")
+            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag, company, phone, country FROM customers ORDER BY id DESC")
         else:
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag FROM customers WHERE assigned_to = %s ORDER BY id DESC", (session.get('username'),))
+            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag, company, phone, country FROM customers WHERE assigned_to = %s ORDER BY id DESC", (session.get('username'),))
         rows = cursor.fetchall()
+        
         cursor.execute("SELECT status, COUNT(*) FROM customers GROUP BY status")
         status_counts = dict(cursor.fetchall())
         pending_count = status_counts.get('Pending', 0)
         closed_count = status_counts.get('Closed', 0)
         total_count = len(rows)
+        
         cursor.execute("SELECT username FROM users WHERE role = 'sales'")
         sales_users = [u[0] for u in cursor.fetchall()]
         db.close()
         
-        # 🚀 顶部按钮优化：使用 flex-wrap 自动换行
         action_btns = """
         <div class="d-flex flex-wrap gap-2 mb-3">
             <a href="/admin/marketing_automation" class="btn btn-warning btn-sm fw-bold text-dark">AUTO MARKETING</a>
@@ -1857,6 +1811,8 @@ def admin():
             .table-container {{ overflow-x: auto; }}
             .table th, .table td {{ white-space: nowrap; vertical-align: middle; }}
             .action-cell {{ display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }}
+            .customer-info {{ font-size: 13px; line-height: 1.5; }}
+            .customer-info strong {{ color: #0d6efd; }}
         </style>
         </head>
         <body class="p-4">
@@ -1878,17 +1834,26 @@ def admin():
                 <div class="table-container">
                     <table class="table table-hover mb-0">
                         <thead class="table-dark">
-                            <tr><th>ID</th><th>Name</th><th>Email</th><th>Message & Image</th><th>AI 标签</th><th>负责人</th><th>状态</th><th style="min-width: 250px;">操作</th></tr>
+                            <tr>
+                                <th>ID</th>
+                                <th>客户信息 (Company / Name)</th>
+                                <th>联系方式</th>
+                                <th>需求 & 附件</th>
+                                <th>AI 标签</th>
+                                <th>负责人 (分配)</th>
+                                <th>状态</th>
+                                <th style="min-width: 250px;">操作</th>
+                            </tr>
                         </thead>
                         <tbody>
         """
         for row in rows:
-            display_email = row[2] if session.get('role') == 'boss' else mask_email(row[2])
-            status = row[4]
+            cid, name, email, msg, status, assigned, img, tag, company, phone, country = row
+            display_email = email if session.get('role') == 'boss' else mask_email(email)
             
             # 状态流转下拉框
             status_html = f"""
-            <select onchange="window.location.href='/update_status/{row[0]}/'+this.value" class="form-select form-select-sm" style="width: 110px;">
+            <select onchange="window.location.href='/update_status/{cid}/'+this.value" class="form-select form-select-sm" style="width: 110px;">
                 <option value="Pending" {'selected' if status=='Pending' else ''}>Pending</option>
                 <option value="Contacted" {'selected' if status=='Contacted' else ''}>Contacted</option>
                 <option value="Quoted" {'selected' if status=='Quoted' else ''}>Quoted</option>
@@ -1896,12 +1861,11 @@ def admin():
             </select>
             """
             
-            # 负责人分配下拉框
-            assigned = row[5]
+            # 负责人分配
             if session.get('role') == 'boss':
                 options = ''.join([f"<option value='{u}' {'selected' if assigned==u else ''}>{u}</option>" for u in sales_users])
                 assigned_html = f"""
-                <select onchange="window.location.href='/assign/{row[0]}/'+this.value" class="form-select form-select-sm" style="width: 100px;">
+                <select onchange="window.location.href='/assign/{cid}/'+this.value" class="form-select form-select-sm" style="width: 100px;">
                     <option value="Unassigned" {'selected' if assigned=='Unassigned' else ''}>None</option>
                     {options}
                 </select>
@@ -1909,39 +1873,46 @@ def admin():
             else:
                 assigned_html = f"<span class='badge bg-info text-dark'>{assigned}</span>"
 
-            # 操作按钮群（用 Flex 布局包裹）
-            action_btn = f"""
-            <div class="action-cell">
-                <a href="/ai_reply/{row[0]}" class="btn btn-sm text-white" style="background-color: #6f42c1;">🤖 AI 回复</a>
-                <a href="/admin/follow_up/{row[0]}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
-                <a href="/admin/analyze_customer/{row[0]}" class="btn btn-warning btn-sm text-dark">🧠 分析</a>
-                
-                <!-- 报价表单优化排版 -->
-                <form action="/admin/send_quote/{row[0]}" method="POST" class="d-flex gap-1 m-0" style="max-width: 220px;">
-                    <input type="text" name="product" placeholder="Model" required class="form-control form-control-sm" style="width: 70px;">
-                    <input type="number" step="0.01" name="amount" placeholder="$" required class="form-control form-control-sm" style="width: 60px;">
-                    <button type="submit" class="btn btn-success btn-sm">📄 报价</button>
-                </form>
+            # 标签渲染
+            tag_color = "secondary"
+            if "高意向" in (tag or ''): tag_color = "success"
+            elif "垃圾" in (tag or ''): tag_color = "danger"
+            elif "比价" in (tag or ''): tag_color = "warning"
+            elif "技术" in (tag or ''): tag_color = "info"
+            tag_html = f"<span class='badge bg-{tag_color}'>{(tag or '未分类')}</span>"
+            
+            image_thumb = f'<br><a href="{img}" target="_blank"><img src="{img}" style="max-height: 40px; border-radius: 5px; margin-top: 5px;"></a>' if img else ''
+
+            # 🚀 客户信息拼装
+            customer_info = f"""
+            <div class="customer-info">
+                <strong>{company or 'N/A'}</strong><br>
+                👤 {name}
             </div>
             """
             
-            # 标签渲染
-            tag = row[7] if len(row) > 7 and row[7] else '未分类'
-            tag_color = "secondary"
-            if "高意向" in tag: tag_color = "success"
-            elif "垃圾" in tag: tag_color = "danger"
-            elif "比价" in tag: tag_color = "warning"
-            elif "技术" in tag: tag_color = "info"
-            tag_html = f"<span class='badge bg-{tag_color}'>{tag}</span>"
-            
-            image_thumb = f'<br><a href="{row[6]}" target="_blank"><img src="{row[6]}" style="max-height: 40px; border-radius: 5px; margin-top: 5px;"></a>' if row[6] else ''
+            contact_info = f"""
+            <div class="customer-info">
+                ✉️ {display_email}<br>
+                📞 {phone or 'N/A'}<br>
+                🌍 {country or 'N/A'}
+            </div>
+            """
+
+            action_btn = f"""
+            <div class="action-cell">
+                <a href="/ai_reply/{cid}" class="btn btn-sm text-white" style="background-color: #6f42c1;">🤖 AI 回复</a>
+                <a href="/admin/follow_up/{cid}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
+                <a href="/admin/analyze_customer/{cid}" class="btn btn-warning btn-sm text-dark">🧠 分析</a>
+            </div>
+            """
             
             html += f"""
             <tr>
-                <td>{row[0]}</td>
-                <td class="fw-bold">{row[1]}</td>
-                <td>{display_email}</td>
-                <td><div style="max-width: 250px; white-space: normal; font-size: 14px;">{row[3]} {image_thumb}</div></td>
+                <td>{cid}</td>
+                <td>{customer_info}</td>
+                <td>{contact_info}</td>
+                <td><div style="max-width: 250px; white-space: normal; font-size: 14px;">{msg} {image_thumb}</div></td>
                 <td>{tag_html}</td>
                 <td>{assigned_html}</td>
                 <td>{status_html}</td>
