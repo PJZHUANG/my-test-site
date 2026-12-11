@@ -701,6 +701,60 @@ def admin_orders():
     html += "</tbody></table></div></body></html>"
     return html
 
+# ==========================================
+# 🚀 核心：Excel 批量上传产品引擎
+# ==========================================
+@app.route('/admin/products/bulk_upload', methods=['POST'])
+def bulk_upload_products():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    if 'excel_file' not in request.files:
+        return "No file uploaded", 400
+        
+    file = request.files['excel_file']
+    if file.filename == '':
+        return "No file selected", 400
+        
+    if file and file.filename.endswith(('.xlsx', '.xls')):
+        try:
+            # 1. 读取 Excel 数据
+            df = pd.read_excel(file)
+            
+            # 2. 检查必要的列名
+            required_cols = ['Product Name', 'Model', 'Price', 'Stock']
+            for col in required_cols:
+                if col not in df.columns:
+                    return f"<h2>Error: Excel missing required column: {col}</h2><a href='/admin/products'>Go Back</a>"
+            
+            db = get_db()
+            cursor = db.cursor()
+            success_count = 0
+            
+            # 3. 循环每一行，插入数据库
+            for index, row in df.iterrows():
+                name = str(row['Product Name'])
+                model = str(row['Model'])
+                price = float(row['Price'])
+                stock = int(row['Stock'])
+                description = str(row.get('Description', 'No description available.'))
+                specs = str(row.get('Specs', '{}'))
+                image_url = str(row.get('Image URL', ''))
+                
+                cursor.execute("INSERT INTO shop_products (name, model, price, stock, description, specs, image_url) VALUES (%s, %s, %s, %s, %s, %s, %s)", 
+                               (name, model, price, stock, description, specs, image_url))
+                success_count += 1
+                
+            db.commit()
+            db.close()
+            
+            log_action(f"批量导入产品成功，共 {success_count} 条")
+            return f"<script>alert('✅ 成功批量导入 {success_count} 个产品！'); window.location.href='/admin/products';</script>"
+            
+        except Exception as e:
+            return f"<h2>Excel Parsing Error: {str(e)}</h2><a href='/admin/products'>Go Back</a>"
+            
+    return "Invalid file format", 400
 @app.route('/admin/products', methods=['GET'])
 def admin_products():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -716,7 +770,17 @@ def admin_products():
     <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">🛒 Product Management</h2>
     <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
     
-    <div class="card mb-4 shadow-sm"><div class="card-body"><h5>Add New Product</h5>
+        <!-- 🚀 批量导入产品 -->
+    <div class="card mb-4 shadow-sm border border-primary">
+        <div class="card-body">
+            <h5 class="text-primary">📂 Bulk Import Products (Excel)</h5>
+            <form action="/admin/products/bulk_upload" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
+                <input type="file" name="excel_file" class="form-control form-control-sm w-50" accept=".xlsx, .xls" required>
+                <button type="submit" class="btn btn-primary btn-sm px-4" style="white-space: nowrap;">🚀 一键批量导入</button>
+            </form>
+            <small class="text-muted mt-2 d-block">* Excel must contain columns: Product Name, Model, Price, Stock (Optional: Description, Specs, Image URL)</small>
+        </div>
+    </div>
     <form action="/admin/products/add" method="POST" enctype="multipart/form-data"><div class="row g-2">
     <div class="col-md-3"><input type="text" name="name" class="form-control" placeholder="Product Name" required></div>
     <div class="col-md-3"><input type="text" name="model" class="form-control" placeholder="Model" required></div>
