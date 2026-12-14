@@ -1194,9 +1194,6 @@ def send_quote(customer_id):
         return redirect(url_for('admin'))
     except Exception as e:
         return f"<h2>Quote Error: {str(e)}</h2>", 500
-# ==========================================
-# 🚀 老板专属：员工账号管理
-# ==========================================
 @app.route('/admin/users', methods=['GET', 'POST'])
 def admin_users():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -1210,53 +1207,68 @@ def admin_users():
         new_username = request.form['username']
         new_password = request.form['password']
         new_role = request.form['role']
+        new_dept = request.form['department']
         try:
-            cursor.execute("INSERT INTO users (username, password, role) VALUES (%s, %s, %s)", (new_username, new_password, new_role))
+            cursor.execute("INSERT INTO users (username, password, role, department) VALUES (%s, %s, %s, %s)", 
+                           (new_username, new_password, new_role, new_dept))
             db.commit()
-            log_action(f"HR操作：添加了新员工 {new_username}，角色 {new_role}")
+            log_action(f"HR操作：添加了员工 {new_username}，部门 {new_dept}，角色 {new_role}")
         except Exception as e:
-            pass # 用户名已存在等情况
+            pass 
             
     # 删除员工
     if request.args.get('delete'):
         del_user = request.args.get('delete')
-        if del_user != 'boss': # 不能删老板自己
+        if del_user != 'boss':
             cursor.execute("DELETE FROM users WHERE username = %s", (del_user,))
             db.commit()
             log_action(f"HR操作：开除了员工 {del_user}")
             
-    cursor.execute("SELECT id, username, role FROM users ORDER BY id")
+    cursor.execute("SELECT id, username, role, department FROM users ORDER BY id")
     users = cursor.fetchall()
+    
+    # 获取所有部门供选择
+    cursor.execute("SELECT name FROM departments")
+    depts = [d[0] for d in cursor.fetchall()]
     db.close()
+    
+    # 生成部门下拉选项
+    dept_options = "".join([f"<option value='{d}'>{d}</option>" for d in depts])
     
     users_html = ""
     for u in users:
         del_btn = f'<a href="/admin/users?delete={u[1]}" class="btn btn-danger btn-sm" onclick="return confirm(\'确定要开除 {u[1]} 吗？\');">🗑️ 开除</a>' if u[1] != 'boss' else '<span class="badge bg-warning text-dark">老板</span>'
-        users_html += f"<tr><td>{u[0]}</td><td>{u[1]}</td><td>{u[2]}</td><td>{del_btn}</td></tr>"
+        users_html += f"<tr><td>{u[0]}</td><td>{u[1]}</td><td><span class='badge bg-primary'>{u[2]}</span></td><td>{u[3]}</td><td>{del_btn}</td></tr>"
         
     return f"""
-    <html><head><title>员工管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <html><head><title>用户管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
     <body class="p-5 bg-light"><div class="container">
-        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
-        <h2 class="mb-4">👥 Employee Management</h2>
+        <a href="/admin/system" class="btn btn-secondary mb-3">← Back to System</a>
+        <h2 class="mb-4">👥 用户管理</h2>
         
-        <div class="card mb-4 shadow-sm">
-            <div class="card-body">
-                <h5>Add New Employee</h5>
-                <form method="POST" class="d-flex gap-2">
-                    <input type="text" name="username" class="form-control" placeholder="Username" required>
-                    <input type="text" name="password" class="form-control" placeholder="Password" required>
-                    <select name="role" class="form-select" style="width: 150px;">
-                        <option value="sales">Sales (业务员)</option>
-                        <option value="boss">Boss (老板)</option>
+        <div class="card mb-4 shadow-sm"><div class="card-body">
+            <h5>添加新员工</h5>
+            <form method="POST" class="row g-2">
+                <div class="col-md-3"><input type="text" name="username" class="form-control" placeholder="用户名 (Username)" required></div>
+                <div class="col-md-3"><input type="text" name="password" class="form-control" placeholder="密码 (Password)" required></div>
+                <div class="col-md-2">
+                    <select name="role" class="form-select">
+                        <option value="sales">业务员 (Sales)</option>
+                        <option value="boss">老板 (Boss)</option>
                     </select>
-                    <button type="submit" class="btn btn-success" style="white-space: nowrap;">➕ 添加员工</button>
-                </form>
-            </div>
-        </div>
+                </div>
+                <div class="col-md-2">
+                    <select name="department" class="form-select">
+                        <option value="未分组">未分组</option>
+                        {dept_options}
+                    </select>
+                </div>
+                <div class="col-md-2"><button type="submit" class="btn btn-success w-100">➕ 添加</button></div>
+            </form>
+        </div></div>
         
         <table class="table table-bordered bg-white shadow-sm">
-            <thead class="table-dark"><tr><th>ID</th><th>Username</th><th>Role</th><th>Action</th></tr></thead>
+            <thead class="table-dark"><tr><th>ID</th><th>Username</th><th>Role</th><th>部门 (Department)</th><th>Action</th></tr></thead>
             <tbody>{users_html}</tbody>
         </table>
     </div></body></html>
@@ -1763,6 +1775,88 @@ def run_marketing_campaigns():
         
     db.close()
     return f"Executed. Sent {count} emails."
+# ==========================================
+# 🚀 系统管理：组织架构与权限中心
+# ==========================================
+
+# 1. 系统管理首页（包含账号管理入口和部门管理入口）
+@app.route('/admin/system')
+def admin_system():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+    return """
+    <html><head><title>系统管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container">
+        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
+        <h2 class="mb-4">⚙️ 系统管理</h2>
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100 border-primary">
+                    <div class="card-body text-center">
+                        <h1 class="display-4">👥</h1>
+                        <h3>用户管理</h3>
+                        <p class="text-muted">管理员工账号、密码及所属部门</p>
+                        <a href="/admin/users" class="btn btn-primary w-100">进入用户管理</a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card shadow-sm h-100 border-success">
+                    <div class="card-body text-center">
+                        <h1 class="display-4">🏢</h1>
+                        <h3>部门管理</h3>
+                        <p class="text-muted">创建公司部门，用于员工分组</p>
+                        <a href="/admin/departments" class="btn btn-success w-100">进入部门管理</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div></body></html>
+    """
+
+# 2. 部门管理页面
+@app.route('/admin/departments', methods=['GET', 'POST'])
+def admin_departments():
+    if not session.get('logged_in') or session.get('role') != 'boss':
+        return "Access Denied", 403
+        
+    db = get_db()
+    cursor = db.cursor()
+    
+    if request.method == 'POST':
+        dept_name = request.form['dept_name']
+        try:
+            cursor.execute("INSERT INTO departments (name) VALUES (%s)", (dept_name,))
+            db.commit()
+            log_action(f"创建了新部门：{dept_name}")
+        except:
+            pass # 防止重名报错
+            
+    # 删除部门
+    if request.args.get('delete'):
+        cursor.execute("DELETE FROM departments WHERE id = %s", (request.args.get('delete'),))
+        db.commit()
+        
+    cursor.execute("SELECT id, name FROM departments ORDER BY id")
+    depts = cursor.fetchall()
+    db.close()
+    
+    depts_html = "".join([f"<tr><td>{d[0]}</td><td>{d[1]}</td><td><a href='/admin/departments?delete={d[0]}' class='btn btn-danger btn-sm' onclick='return confirm(\"确定删除？\");'>删除</a></td></tr>" for d in depts])
+    
+    return f"""
+    <html><head><title>部门管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
+    <body class="p-5 bg-light"><div class="container">
+        <a href="/admin/system" class="btn btn-secondary mb-3">← Back to System</a>
+        <h2 class="mb-4">🏢 部门管理</h2>
+        <div class="card mb-4 shadow-sm"><div class="card-body">
+            <form method="POST" class="d-flex gap-2">
+                <input type="text" name="dept_name" class="form-control" placeholder="输入新部门名称" required>
+                <button type="submit" class="btn btn-success">➕ 添加部门</button>
+            </form>
+        </div></div>
+        <table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead><tbody>{depts_html}</tbody></table>
+    </div></body></html>
+    """
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -1795,7 +1889,7 @@ def admin():
             <a href="/admin/orders" class="btn btn-primary btn-sm">📦 VIEW ORDERS</a>
             <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
             <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
-            <a href="/admin/users" class="btn btn-primary btn-sm">👥 EMPLOYEES</a>
+            <a href="/admin/system" class="btn btn-primary btn-sm">⚙️ SYSTEM</a>
             <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
             <a href="/admin/audit_logs" class="btn btn-dark btn-sm">👁️ AUDIT LOGS</a>
             <a href="/admin/blog" class="btn btn-sm" style="background-color: #e83e8c; color: white;">✍️ AI CONTENT</a>
