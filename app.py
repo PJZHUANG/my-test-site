@@ -23,6 +23,59 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
+def admin_layout(content, page_title="QuarkTwin CRM"):
+    """顶级大厂后台通用布局模板"""
+    current_user = session.get('username', 'Guest')
+    role = session.get('role', 'sales')
+    
+    menu = """
+    <li class="nav-item"><a href="/admin" class="nav-link text-white">📊 首页</a></li>
+    <li class="nav-item">
+        <div class="nav-link text-white-50 small">系统管理</div>
+        <ul class="list-unstyled ms-2">
+            <li><a href="/admin/users" class="nav-link text-white">👥 用户管理</a></li>
+            <li><a href="/admin/departments" class="nav-link text-white">🏢 部门管理</a></li>
+        </ul>
+    </li>
+    <li class="nav-item"><a href="/admin/products" class="nav-link text-white">📦 产品</a></li>
+    <li class="nav-item"><a href="/admin/orders" class="nav-link text-white">🛒 订单</a></li>
+    <li class="nav-item"><a href="/admin/dashboard" class="nav-link text-white">📈 BI 报表</a></li>
+    <li class="nav-item"><a href="/logout" class="nav-link text-danger">🔒 退出</a></li>
+    """
+    
+    return f"""
+    <!DOCTYPE html>
+    <html lang="zh">
+    <head>
+        <meta charset="UTF-8">
+        <title>{page_title}</title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <style>
+            body {{ background: #f4f6f9; }}
+            .sidebar {{ background: #2c3e50; min-height: 100vh; padding-top: 20px; }}
+            .sidebar .nav-link {{ color: #bdc3c7; padding: 10px 20px; }}
+            .sidebar .nav-link:hover {{ background: #34495e; color: #fff; }}
+            .main-content {{ padding: 20px; }}
+        </style>
+    </head>
+    <body>
+    <div class="d-flex">
+        <div class="sidebar" style="width: 220px;">
+            <div class="text-center mb-4">
+                <span class="text-white fw-bold fs-5">QUARKTWIN CRM</span>
+            </div>
+            <ul class="nav flex-column">{menu}</ul>
+        </div>
+        <div class="main-content flex-grow-1">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h4 class="m-0">{page_title}</h4>
+                <div>👤 {current_user} <span class="badge bg-primary">{role}</span></div>
+            </div>
+            {content}
+        </div>
+    </div>
+    </body></html>
+    """
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024  # 🚀 限制最大上传 50MB
 app.secret_key = os.environ.get('FLASK_SECRET_KEY', 'top_secret_quarktwin_key_2026')
 # 支持的语言字典
@@ -1202,19 +1255,21 @@ def admin_users():
     db = get_db()
     cursor = db.cursor()
     
-    # 添加新员工
+    # 添加员工
     if request.method == 'POST':
         new_username = request.form['username']
         new_password = request.form['password']
         new_role = request.form['role']
         new_dept = request.form['department']
+        new_real_name = request.form.get('real_name', '')
+        new_email = request.form.get('email', '')
         try:
-            cursor.execute("INSERT INTO users (username, password, role, department) VALUES (%s, %s, %s, %s)", 
-                           (new_username, new_password, new_role, new_dept))
+            cursor.execute("INSERT INTO users (username, password, role, department, real_name, email) VALUES (%s, %s, %s, %s, %s, %s)", 
+                           (new_username, new_password, new_role, new_dept, new_real_name, new_email))
             db.commit()
-            log_action(f"HR操作：添加了员工 {new_username}，部门 {new_dept}，角色 {new_role}")
-        except Exception as e:
-            pass 
+            log_action(f"添加了员工：{new_username}，部门：{new_dept}")
+        except:
+            pass
             
     # 删除员工
     if request.args.get('delete'):
@@ -1222,57 +1277,91 @@ def admin_users():
         if del_user != 'boss':
             cursor.execute("DELETE FROM users WHERE username = %s", (del_user,))
             db.commit()
-            log_action(f"HR操作：开除了员工 {del_user}")
+            log_action(f"开除了员工：{del_user}")
             
-    cursor.execute("SELECT id, username, role, department FROM users ORDER BY id")
+    # 编辑员工
+    if request.args.get('edit'):
+        edit_id = request.args.get('edit')
+        cursor.execute("SELECT id, username, role, department, real_name, email FROM users WHERE id = %s", (edit_id,))
+        edit_user = cursor.fetchone()
+        
+    cursor.execute("SELECT id, username, role, department, real_name, email FROM users ORDER BY id")
     users = cursor.fetchall()
-    
-    # 获取所有部门供选择
     cursor.execute("SELECT name FROM departments")
     depts = [d[0] for d in cursor.fetchall()]
     db.close()
     
-    # 生成部门下拉选项
+    # 部门下拉选项
     dept_options = "".join([f"<option value='{d}'>{d}</option>" for d in depts])
     
+    # 用户表格行
     users_html = ""
     for u in users:
-        del_btn = f'<a href="/admin/users?delete={u[1]}" class="btn btn-danger btn-sm" onclick="return confirm(\'确定要开除 {u[1]} 吗？\');">🗑️ 开除</a>' if u[1] != 'boss' else '<span class="badge bg-warning text-dark">老板</span>'
-        users_html += f"<tr><td>{u[0]}</td><td>{u[1]}</td><td><span class='badge bg-primary'>{u[2]}</span></td><td>{u[3]}</td><td>{del_btn}</td></tr>"
-        
-    return f"""
-    <html><head><title>用户管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container">
-        <a href="/admin/system" class="btn btn-secondary mb-3">← Back to System</a>
-        <h2 class="mb-4">👥 用户管理</h2>
-        
-        <div class="card mb-4 shadow-sm"><div class="card-body">
-            <h5>添加新员工</h5>
-            <form method="POST" class="row g-2">
-                <div class="col-md-3"><input type="text" name="username" class="form-control" placeholder="用户名 (Username)" required></div>
-                <div class="col-md-3"><input type="text" name="password" class="form-control" placeholder="密码 (Password)" required></div>
-                <div class="col-md-2">
-                    <select name="role" class="form-select">
-                        <option value="sales">业务员 (Sales)</option>
-                        <option value="boss">老板 (Boss)</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <select name="department" class="form-select">
-                        <option value="未分组">未分组</option>
-                        {dept_options}
-                    </select>
-                </div>
-                <div class="col-md-2"><button type="submit" class="btn btn-success w-100">➕ 添加</button></div>
-            </form>
-        </div></div>
-        
-        <table class="table table-bordered bg-white shadow-sm">
-            <thead class="table-dark"><tr><th>ID</th><th>Username</th><th>Role</th><th>部门 (Department)</th><th>Action</th></tr></thead>
-            <tbody>{users_html}</tbody>
-        </table>
-    </div></body></html>
+        del_btn = f'<a href="/admin/users?delete={u[1]}" class="btn btn-sm btn-outline-danger" onclick="return confirm(\'确定开除 {u[1]}？\');">🗑️ 删除</a>' if u[1] != 'boss' else '<span class="badge bg-warning text-dark">老板</span>'
+        edit_btn = f'<a href="/admin/users?edit={u[0]}" class="btn btn-sm btn-outline-primary">✏️ 编辑</a>' if u[1] != 'boss' else ''
+        users_html += f"""
+        <tr>
+            <td>{u[0]}</td>
+            <td><strong>{u[1]}</strong></td>
+            <td>{u[4] or '-'}</td>
+            <td>{u[5] or '-'}</td>
+            <td><span class="badge bg-info text-dark">{u[2]}</span></td>
+            <td><span class="badge bg-secondary">{u[3]}</span></td>
+            <td>{edit_btn} {del_btn}</td>
+        </tr>
+        """
+    
+    # 表单（新增/编辑共用）
+    edit_mode = request.args.get('edit')
+    form_title = "编辑员工" if edit_mode else "添加新员工"
+    prefill = ""
+    if edit_mode:
+        cursor = get_db().cursor()
+        cursor.execute("SELECT username, password, role, department, real_name, email FROM users WHERE id = %s", (edit_mode,))
+        prefill = cursor.fetchone()
+    
+    form_html = f"""
+    <form method="POST" class="row g-2">
+        <div class="col-md-3"><input type="text" name="username" class="form-control" placeholder="账号" value="{prefill[0] if prefill else ''}" required></div>
+        <div class="col-md-3"><input type="text" name="password" class="form-control" placeholder="密码" value="{prefill[1] if prefill else ''}" required></div>
+        <div class="col-md-3"><input type="text" name="real_name" class="form-control" placeholder="真实姓名" value="{prefill[4] if prefill else ''}"></div>
+        <div class="col-md-3"><input type="email" name="email" class="form-control" placeholder="邮箱" value="{prefill[5] if prefill else ''}"></div>
+        <div class="col-md-3">
+            <select name="role" class="form-select">
+                <option value="sales" {'selected' if prefill and prefill[2]=='sales' else ''}>业务员</option>
+                <option value="boss" {'selected' if prefill and prefill[2]=='boss' else ''}>老板</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="department" class="form-select">
+                <option value="未分组">未分组</option>
+                {dept_options}
+            </select>
+        </div>
+        <div class="col-md-6"><button type="submit" class="btn btn-success w-100">{'💾 保存修改' if edit_mode else '➕ 添加员工'}</button></div>
+    </form>
     """
+    
+    content = f"""
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5>{form_title}</h5>
+            {form_html}
+        </div>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead class="table-dark">
+                    <tr><th>ID</th><th>账号</th><th>真实姓名</th><th>邮箱</th><th>角色</th><th>部门</th><th>操作</th></tr>
+                </thead>
+                <tbody>{users_html}</tbody>
+            </table>
+        </div>
+    </div>
+    """
+    
+    return admin_layout(content, "用户管理")
 @app.route('/admin/audit_logs')
 def audit_logs():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -1825,38 +1914,57 @@ def admin_departments():
     
     if request.method == 'POST':
         dept_name = request.form['dept_name']
+        parent_id = request.form.get('parent_id', 0)
         try:
-            cursor.execute("INSERT INTO departments (name) VALUES (%s)", (dept_name,))
+            cursor.execute("INSERT INTO departments (name, parent_id) VALUES (%s, %s)", (dept_name, parent_id))
             db.commit()
-            log_action(f"创建了新部门：{dept_name}")
-        except:
-            pass # 防止重名报错
-            
-    # 删除部门
+            log_action(f"创建部门：{dept_name}")
+        except: pass
+        
     if request.args.get('delete'):
         cursor.execute("DELETE FROM departments WHERE id = %s", (request.args.get('delete'),))
         db.commit()
         
-    cursor.execute("SELECT id, name FROM departments ORDER BY id")
+    # 获取所有部门，构建树形展示
+    cursor.execute("SELECT id, name, parent_id FROM departments ORDER BY parent_id, id")
     depts = cursor.fetchall()
     db.close()
     
-    depts_html = "".join([f"<tr><td>{d[0]}</td><td>{d[1]}</td><td><a href='/admin/departments?delete={d[0]}' class='btn btn-danger btn-sm' onclick='return confirm(\"确定删除？\");'>删除</a></td></tr>" for d in depts])
-    
-    return f"""
-    <html><head><title>部门管理</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container">
-        <a href="/admin/system" class="btn btn-secondary mb-3">← Back to System</a>
-        <h2 class="mb-4">🏢 部门管理</h2>
-        <div class="card mb-4 shadow-sm"><div class="card-body">
-            <form method="POST" class="d-flex gap-2">
-                <input type="text" name="dept_name" class="form-control" placeholder="输入新部门名称" required>
-                <button type="submit" class="btn btn-success">➕ 添加部门</button>
+    # 构建树形 HTML
+    dept_tree = ""
+    for d in depts:
+        indent = "&nbsp;&nbsp;&nbsp;&nbsp;" * (1 if d[2] != 0 else 0)
+        prefix = "└─ " if d[2] != 0 else "■ "
+        dept_tree += f"<tr><td>{d[0]}</td><td>{indent}{prefix}{d[1]}</td><td><a href='/admin/departments?delete={d[0]}' class='btn btn-sm btn-outline-danger' onclick='return confirm(\"删除部门？\");'>删除</a></td></tr>"
+        
+    content = f"""
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5>添加新部门</h5>
+            <form method="POST" class="row g-2">
+                <div class="col-md-4"><input type="text" name="dept_name" class="form-control" placeholder="部门名称" required></div>
+                <div class="col-md-4">
+                    <select name="parent_id" class="form-select">
+                        <option value="0">顶级部门</option>
+                        {"".join([f"<option value='{d[0]}'>{d[1]}</option>" for d in depts if d[2] == 0])}
+                    </select>
+                </div>
+                <div class="col-md-4"><button type="submit" class="btn btn-success w-100">➕ 添加部门</button></div>
             </form>
-        </div></div>
-        <table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead><tbody>{depts_html}</tbody></table>
-    </div></body></html>
+        </div>
+    </div>
+    
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <table class="table table-hover mb-0">
+                <thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead>
+                <tbody>{dept_tree}</tbody>
+            </table>
+        </div>
+    </div>
     """
+    
+    return admin_layout(content, "部门管理")
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
