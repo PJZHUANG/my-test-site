@@ -89,6 +89,7 @@ def render_crm_layout(page_title, active_menu, content_html):
         <a href="/admin" class="brand">QUARKTWIN CRM</a>
         <ul class="nav flex-column mt-2">
             <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
+            <li class="nav-item"><a href="/admin/customers" class="nav-link {menu_class('customers')}"><i class="bi bi-person-lines-fill"></i> 客户管理</a></li>
             
             <!-- 🚀 系统管理折叠菜单 -->
             <li class="nav-item">
@@ -2089,6 +2090,89 @@ def admin_departments():
     <table class="table table-hover"><thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead><tbody>{rows}</tbody></table>
     """
     return render_crm_layout("部门管理", "dept", content)
+# ==========================================
+# 🚀 顶级客户管理系统 (CRM Client List)
+# ==========================================
+@app.route('/admin/customers')
+def admin_customers():
+    if not session.get('logged_in'):
+        return redirect(url_for('login'))
+        
+    keyword = request.args.get('q', '').strip()
+    db = get_db()
+    cursor = db.cursor()
+    
+    if session.get('role') == 'boss':
+        if keyword:
+            cursor.execute("""
+                SELECT id, customer_code, name, company, email, phone, country, assigned_to, ai_tag, status, source, grade, stage, inquiry_flag, creator, created_at 
+                FROM customers WHERE name LIKE %s OR company LIKE %s OR customer_code LIKE %s
+                ORDER BY id DESC
+            """, (f'%{keyword}%', f'%{keyword}%', f'%{keyword}%'))
+        else:
+            cursor.execute("""
+                SELECT id, customer_code, name, company, email, phone, country, assigned_to, ai_tag, status, source, grade, stage, inquiry_flag, creator, created_at 
+                FROM customers ORDER BY id DESC
+            """)
+    else:
+        cursor.execute("""
+            SELECT id, customer_code, name, company, email, phone, country, assigned_to, ai_tag, status, source, grade, stage, inquiry_flag, creator, created_at 
+            FROM customers WHERE assigned_to = %s ORDER BY id DESC
+        """, (session.get('username'),))
+    rows = cursor.fetchall()
+    db.close()
+    
+    table_rows = ""
+    for r in rows:
+        cid, code, cname, company, email, phone, country, owner, tag, status, source, grade, stage, flag, creator, created = r
+        code_display = code or f"CU{cid:05d}"
+        table_rows += f"""
+        <tr>
+            <td>{cid}</td>
+            <td><span class="text-primary fw-bold">{code_display}</span></td>
+            <td>{cname}</td>
+            <td>{company or '-'}</td>
+            <td>{email}</td>
+            <td>{phone or '-'}</td>
+            <td>{owner or '公海'}</td>
+            <td>{country or '-'}</td>
+            <td><span class="badge bg-info text-dark">{tag or '未分类'}</span></td>
+            <td>{source or '官网'}</td>
+            <td>{grade or 'B类客户'}</td>
+            <td>{stage or '初步接触'}</td>
+            <td><span class="badge bg-{'success' if flag == '是' else 'secondary'}">{flag or '是'}</span></td>
+            <td>{str(created)[:10]}</td>
+            <td>
+                <a href="/admin/follow_up/{cid}" class="btn btn-xs btn-outline-info">跟进</a>
+                <a href="/ai_reply/{cid}" class="btn btn-xs btn-outline-primary">AI回复</a>
+            </td>
+        </tr>
+        """
+        
+    content = f"""
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="m-0 fw-bold"><i class="bi bi-person-lines-fill"></i> 客户管理</h5>
+        <form method="GET" class="d-flex gap-2">
+            <input type="text" name="q" value="{keyword}" class="form-control form-control-sm" placeholder="跨马甲搜索客户编号/名称">
+            <button class="btn btn-sm btn-primary">🔍 搜索</button>
+            <a href="/admin/customers" class="btn btn-sm btn-outline-secondary">重置</a>
+        </form>
+    </div>
+    
+    <div class="table-responsive">
+        <table class="table table-hover table-custom align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th><th>客户编号</th><th>客户名称</th><th>公司</th><th>邮箱</th><th>电话</th>
+                    <th>拥有人</th><th>国家</th><th>标签</th><th>客户来源</th><th>客户等级</th>
+                    <th>客户阶段</th><th>询盘标记</th><th>创建时间</th><th>操作</th>
+                </tr>
+            </thead>
+            <tbody>{table_rows if table_rows else '<tr><td colspan="15" class="text-center text-muted py-4">暂无客户数据</td></tr>'}</tbody>
+        </table>
+    </div>
+    """
+    return render_crm_layout("客户管理", "customers", content)
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
