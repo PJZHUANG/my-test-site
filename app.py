@@ -1015,7 +1015,7 @@ def admin_products():
                 <div class="col-md-2"><input type="number" name="stock" class="form-control form-control-sm" placeholder="库存" required></div>
                 <div class="col-md-2"><button type="submit" class="btn btn-success btn-sm w-100">添加</button></div>
                 <div class="col-md-6"><input type="text" name="description" class="form-control form-control-sm" placeholder="简短描述" required></div>
-                <div class="col-md-6"><input type="text" name="specs" class="form-control form-control-sm" placeholder='技术参数JSON (如 {"Voltage":"3.3V"})' required></div>
+                <div class="col-md-6"><input type="text" name="specs" class="form-control form-control-sm" placeholder='技术参数JSON (如 {{"Voltage":"3.3V"}})' required></div>
                 <div class="col-md-6"><input type="file" name="product_image" class="form-control form-control-sm" accept="image/*" required></div>
             </form>
         </div>
