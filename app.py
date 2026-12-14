@@ -89,8 +89,20 @@ def render_crm_layout(page_title, active_menu, content_html):
         <a href="/admin" class="brand">QUARKTWIN CRM</a>
         <ul class="nav flex-column mt-2">
             <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
-            <li class="nav-item"><a href="/admin/users" class="nav-link {menu_class('users')}"><i class="bi bi-people"></i> 用户管理</a></li>
-            <li class="nav-item"><a href="/admin/departments" class="nav-link {menu_class('dept')}"><i class="bi bi-building"></i> 部门管理</a></li>
+            
+            <!-- 🚀 系统管理折叠菜单 -->
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="collapse" href="#systemMenu" role="button">
+                    <i class="bi bi-gear"></i> 系统管理 <span class="float-end">▾</span>
+                </a>
+                <div class="collapse show" id="systemMenu">
+                    <ul class="list-unstyled ms-3">
+                        <li><a href="/admin/users" class="nav-link {menu_class('users')}"><i class="bi bi-people"></i> 用户管理</a></li>
+                        <li><a href="/admin/departments" class="nav-link {menu_class('dept')}"><i class="bi bi-building"></i> 部门管理</a></li>
+                    </ul>
+                </div>
+            </li>
+            
             <li class="nav-item"><a href="/admin/orders" class="nav-link {menu_class('orders')}"><i class="bi bi-cart"></i> 订单管理</a></li>
             <li class="nav-item"><a href="/admin/products" class="nav-link {menu_class('products')}"><i class="bi bi-box"></i> 产品管理</a></li>
             <li class="nav-item"><a href="/admin/dashboard" class="nav-link {menu_class('dashboard')}"><i class="bi bi-graph-up"></i> BI 数据大屏</a></li>
