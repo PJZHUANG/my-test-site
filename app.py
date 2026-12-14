@@ -1084,46 +1084,93 @@ def edit_product(product_id):
 def admin_dashboard():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
-        
     try:
         db = get_db()
         cursor = db.cursor()
-        
-        # 🚀 1. 统计最近 6 个月的销售金额（折线图数据）
-        # 这里为了方便演示，直接按订单总额统计。真实的大厂也是这么做的。
         cursor.execute("""
             SELECT DATE_FORMAT(created_at, '%Y-%m') as month, SUM(total_amount) 
-            FROM shop_orders 
-            WHERE status = 'Paid'
-            GROUP BY month 
-            ORDER BY month DESC LIMIT 6
+            FROM shop_orders WHERE status = 'Paid'
+            GROUP BY month ORDER BY month DESC LIMIT 6
         """)
-        monthly_data = cursor.fetchall()
-        # 倒序一下，让最早的月份在前面
-        monthly_data = list(reversed(monthly_data))
-        
+        monthly_data = list(reversed(cursor.fetchall()))
         months = [row[0] for row in monthly_data]
         revenues = [float(row[1]) for row in monthly_data]
-
-        # 🚀 2. 统计热销产品 Top 5（饼图数据）
+        
         cursor.execute("""
             SELECT p.name, SUM(i.quantity) as total_sold
             FROM shop_order_items i
             JOIN shop_products p ON i.product_id = p.id
             JOIN shop_orders o ON i.order_id = o.id
             WHERE o.status = 'Paid'
-            GROUP BY p.id
-            ORDER BY total_sold DESC LIMIT 5
+            GROUP BY p.id ORDER BY total_sold DESC LIMIT 5
         """)
         product_data = cursor.fetchall()
         product_names = [row[0] for row in product_data]
         product_sales = [int(row[1]) for row in product_data]
-
         db.close()
         
-        return render_template('dashboard.html', 
-                               months=months, revenues=revenues, 
-                               product_names=product_names, product_sales=product_sales)
+        content = f"""
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-center">Monthly Revenue (USD)</h6>
+                        <div id="lineChart" style="width:100%; height:350px;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-body">
+                        <h6 class="fw-bold text-center">Top Selling Products</h6>
+                        <div id="pieChart" style="width:100%; height:350px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+        <script>
+            var monthsData = {json.dumps(months)};
+            var revenuesData = {json.dumps(revenues)};
+            var productNamesData = {json.dumps(product_names)};
+            var productSalesData = {json.dumps(product_sales)};
+            
+            if (monthsData.length === 0) {{ monthsData = ['No Data']; revenuesData = [0]; }}
+            if (productNamesData.length === 0) {{ productNamesData = ['No Data']; productSalesData = [0]; }}
+            
+            var lineChart = echarts.init(document.getElementById('lineChart'));
+            lineChart.setOption({{
+                tooltip: {{ trigger: 'axis' }},
+                xAxis: {{ type: 'category', data: monthsData }},
+                yAxis: {{ type: 'value' }},
+                series: [{{
+                    data: revenuesData, type: 'line', smooth: true,
+                    itemStyle: {{ color: '#00f2fe' }},
+                    areaStyle: {{ color: new echarts.graphic.LinearGradient(0,0,0,1,[
+                        {{ offset: 0, color: 'rgba(0,242,254,0.5)' }},
+                        {{ offset: 1, color: 'rgba(0,242,254,0)' }}
+                    ]) }}
+                }}]
+            }});
+            
+            var pieData = [];
+            for (var i = 0; i < productNamesData.length; i++) {{
+                pieData.push({{ value: productSalesData[i], name: productNamesData[i] }});
+            }}
+            
+            var pieChart = echarts.init(document.getElementById('pieChart'));
+            pieChart.setOption({{
+                tooltip: {{ trigger: 'item' }},
+                series: [{{
+                    type: 'pie', radius: ['40%', '70%'], data: pieData
+                }}]
+            }});
+            
+            window.addEventListener('resize', function() {{ lineChart.resize(); pieChart.resize(); }});
+        </script>
+        """
+        return render_crm_layout("BI 数据大屏", "dashboard", content)
     except Exception as e:
         return f"<h2>Dashboard Error: {str(e)}</h2>", 500
 
@@ -1240,25 +1287,19 @@ def sitemap():
 def admin_blog():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
-        
     db = get_db()
     cursor = db.cursor()
     
     if request.method == 'POST':
         topic = request.form['topic']
-        
-        # 🧠 让 AI 生成极其专业的英文 SEO 博客
         headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}", "Content-Type": "application/json"}
         prompt = f"""你是QuarkTwin（一家深圳顶尖电子元器件供应商）的技术总监。
         请围绕以下主题写一篇极其专业的英文博客文章：'{topic}'。
-        要求：包含 HTML 标签（如 <h2>, <p>, <ul>），字数在 500 字左右。风格要像技术大牛，吸引工程师阅读，并在最后自然地提一句 QuarkTwin 可以提供该型号的优质现货。
+        要求：包含 HTML 标签，字数在 500 字左右，风格要像技术大牛，并在最后自然地提一句 QuarkTwin 可以提供该型号的优质现货。
         直接输出 HTML 正文，不要任何废话。"""
-        
         data = {"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}], "temperature": 0.7}
         res = requests.post("https://api.deepseek.com/chat/completions", headers=headers, json=data)
         ai_content = res.json()['choices'][0]['message']['content']
-        
-        # 保存到数据库
         cursor.execute("INSERT INTO blog_posts (title, content) VALUES (%s, %s)", (topic, ai_content))
         db.commit()
         
@@ -1266,32 +1307,27 @@ def admin_blog():
     posts = cursor.fetchall()
     db.close()
     
-    posts_html = ""
-    for p in posts:
-        posts_html += f"<tr><td>{p[0]}</td><td><a href='/blog/{p[0]}' target='_blank' style='color: blue;'>{p[1]}</a></td><td>{str(p[2])[:16]}</td></tr>"
-        
-    return f"""
-    <html><head><title>AI Blog Engine</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container">
-        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
-        <h2 class="mb-4">✍️ AI SEO Content Engine</h2>
-        
-        <div class="card mb-4 shadow-sm">
-            <div class="card-body">
-                <h5>Write a New Article</h5>
-                <form method="POST" class="d-flex gap-2">
-                    <input type="text" name="topic" class="form-control" placeholder="e.g. How to choose between STM32F103 and STM32F407" required>
-                    <button type="submit" class="btn btn-primary" style="white-space: nowrap;">🚀 Generate with AI</button>
-                </form>
-            </div>
-        </div>
-        
-        <table class="table table-bordered bg-white shadow-sm">
-            <thead class="table-dark"><tr><th>ID</th><th>Title</th><th>Date</th></tr></thead>
-            <tbody>{posts_html}</tbody>
+    rows = "".join([
+        f"<tr><td>{p[0]}</td><td><a href='/blog/{p[0]}' target='_blank' class='text-decoration-none'>{p[1]}</a></td><td>{str(p[2])[:16]}</td></tr>"
+        for p in posts
+    ])
+    
+    content = f"""
+    <div class="mb-4">
+        <h5 class="fw-bold">✍️ AI SEO 内容引擎</h5>
+        <form method="POST" class="d-flex gap-2 mt-3">
+            <input type="text" name="topic" class="form-control" placeholder="输入文章主题 (如: How to choose STM32)" required>
+            <button type="submit" class="btn btn-primary" style="white-space: nowrap;">🚀 一键生成</button>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-custom">
+            <thead class="table-dark"><tr><th>ID</th><th>标题</th><th>发布时间</th></tr></thead>
+            <tbody>{rows if rows else '<tr><td colspan="3" class="text-center text-muted py-4">暂无文章</td></tr>'}</tbody>
         </table>
-    </div></body></html>
+    </div>
     """
+    return render_crm_layout("内容引擎", "blog", content)
 
 # 🚀 前台：博客列表与详情页
 @app.route('/blog')
@@ -1849,88 +1885,75 @@ def api_search():
 def marketing_automation():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
-        
     db = get_db()
     cursor = db.cursor()
     
-    # 添加新任务
     if request.method == 'POST':
-        target_ids = request.form.getlist('target_ids') # 接收多选的客户ID
+        target_ids = request.form.getlist('target_ids')
         if target_ids:
             ids_str = ','.join(target_ids)
             send_hour = int(request.form['send_hour'])
             send_minute = int(request.form['send_minute'])
-            
             cursor.execute("INSERT INTO marketing_campaigns (sales_username, target_ids, send_hour, send_minute) VALUES (%s, %s, %s, %s)",
                            (session.get('username'), ids_str, send_hour, send_minute))
             db.commit()
-            log_action("创建了新的自动营销任务")
             
-    # 删除任务
     if request.args.get('delete'):
         cursor.execute("DELETE FROM marketing_campaigns WHERE id = %s", (request.args.get('delete'),))
         db.commit()
         
-    # 获取业务员名下的客户（老板看全部，业务员看自己的）
     if session.get('role') == 'boss':
         cursor.execute("SELECT id, name, email FROM customers WHERE status != 'Closed'")
     else:
         cursor.execute("SELECT id, name, email FROM customers WHERE assigned_to = %s AND status != 'Closed'", (session.get('username'),))
     customers = cursor.fetchall()
     
-    # 获取当前业务员的任务列表
     cursor.execute("SELECT id, target_ids, send_hour, send_minute FROM marketing_campaigns WHERE sales_username = %s", (session.get('username'),))
     campaigns = cursor.fetchall()
     db.close()
     
-    # 渲染 HTML（极简版）
     cust_options = "".join([f"<option value='{c[0]}'>{c[1]} ({c[2]})</option>" for c in customers])
-    camp_html = ""
-    for camp in campaigns:
-        camp_html += f"""
-        <tr>
-            <td>每天 {camp[2]:02d}:{camp[3]:02d}</td>
-            <td>包含 {len(camp[1].split(','))} 个客户</td>
-            <td><a href="/admin/marketing_automation?delete={camp[0]}" class="btn btn-danger btn-sm" onclick="return confirm('确定删除此任务？');">🗑️ 删除</a></td>
-        </tr>
-        """
-        
-    return f"""
-    <html><head><title>自动营销任务</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container">
-        <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
-        <h2 class="mb-4">🤖 自动营销任务配置</h2>
-        
-        <div class="card mb-4 shadow-sm"><div class="card-body">
+    camp_rows = "".join([
+        f"<tr><td>{c[2]:02d}:{c[3]:02d}</td><td>{len(c[1].split(','))} 个客户</td><td><a href='?delete={c[0]}' class='btn btn-xs btn-outline-danger' onclick='return confirm(\"确定删除？\");'>删除</a></td></tr>"
+        for c in campaigns
+    ])
+    
+    content = f"""
+    <h5 class="fw-bold mb-4">🤖 自动营销任务配置</h5>
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
             <form method="POST">
                 <div class="mb-3">
-                    <label class="form-label fw-bold">1. 选择要唤醒的客户（按住 Ctrl 可多选）</label>
+                    <label class="form-label fw-bold">1. 选择要唤醒的客户（按住 Ctrl 多选）</label>
                     <select name="target_ids" class="form-select" multiple size="5" required>
                         {cust_options}
                     </select>
                 </div>
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-bold">2. 设置每天发送时间</label>
+                <div class="row mb-3 g-2">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold">2. 发送时间</label>
                         <div class="d-flex gap-2">
-                            <input type="number" name="send_hour" class="form-control" min="0" max="23" placeholder="时 (0-23)" required>
-                            <input type="number" name="send_minute" class="form-control" min="0" max="59" placeholder="分 (0-59)" required>
+                            <input type="number" name="send_hour" class="form-control" min="0" max="23" placeholder="时" required>
+                            <input type="number" name="send_minute" class="form-control" min="0" max="59" placeholder="分" required>
                         </div>
                     </div>
-                    <div class="col-md-6 d-flex align-items-end">
-                        <button type="submit" class="btn btn-success w-100 py-2">➕ 添加自动营销任务</button>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-success w-100">➕ 添加任务</button>
                     </div>
                 </div>
             </form>
-        </div></div>
-
-        <h4>我目前的自动营销任务</h4>
-        <table class="table table-bordered bg-white shadow-sm">
+        </div>
+    </div>
+    
+    <h6 class="fw-bold">当前任务列表</h6>
+    <div class="table-responsive">
+        <table class="table table-hover table-custom">
             <thead class="table-dark"><tr><th>发送时间</th><th>目标客户数</th><th>操作</th></tr></thead>
-            <tbody>{camp_html if camp_html else '<tr><td colspan="3" class="text-center text-muted">暂无任务</td></tr>'}</tbody>
+            <tbody>{camp_rows if camp_rows else '<tr><td colspan="3" class="text-center text-muted py-4">暂无任务</td></tr>'}</tbody>
         </table>
-    </div></body></html>
+    </div>
     """
+    return render_crm_layout("自动营销", "marketing", content)
 
 # 🚀 2. 提供后台数据接口给定时脚本调用
 @app.route('/api/run_marketing_campaigns')
