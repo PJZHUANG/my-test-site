@@ -24,10 +24,10 @@ from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
 # ==========================================
-# 🚀 顶级 CRM 通用母版框架 (所有后台页面统一调用)
+# 🚀 顶级 CRM 多页签母版框架（支持多开、双击关闭）
 # ==========================================
 def render_crm_layout(page_title, active_menu, content_html):
-    # 读取部门树，用于左侧展示
+    # 读取部门树
     depts_html = ""
     try:
         db = get_db()
@@ -41,20 +41,18 @@ def render_crm_layout(page_title, active_menu, content_html):
             for d in depts:
                 if d[2] == parent_id:
                     padding = "&nbsp;" * (indent * 4)
-                    html += f"""
-                    <li class="nav-item">
-                        <a class="nav-link text-light py-1" href="/admin/users?dept={d[1]}">
-                            {padding}📁 {d[1]}
-                        </a>
-                    </li>
-                    """
+                    html += f'<li class="nav-item"><a class="nav-link text-light py-1" href="/admin/users?dept={d[1]}">{padding}📁 {d[1]}</a></li>'
                     html += build_tree(d[0], indent + 1)
             return html
-            
         depts_html = build_tree()
     except: pass
 
     menu_class = lambda m: "active bg-primary text-white rounded" if active_menu == m else ""
+    
+    # 当前页面的唯一标识（用 URL 路径）
+    from flask import request
+    current_url = request.path
+    current_title = page_title
 
     return f"""
     <!DOCTYPE html>
@@ -66,17 +64,24 @@ def render_crm_layout(page_title, active_menu, content_html):
         <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
         <style>
             body {{ background: #f0f2f5; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; }}
-            .sidebar {{ width: 240px; background: #001529; min-height: 100vh; position: fixed; top: 0; left: 0; overflow-y: auto; padding-bottom: 30px; }}
+            .sidebar {{ width: 240px; background: #001529; min-height: 100vh; position: fixed; top: 0; left: 0; overflow-y: auto; padding-bottom: 30px; z-index: 100; }}
             .sidebar .brand {{ color: white; font-size: 18px; font-weight: 800; padding: 20px; border-bottom: 1px solid #1e2d3d; display: block; text-decoration: none; }}
             .sidebar .nav-link {{ color: #a6adb4; padding: 10px 20px; font-size: 14px; display: flex; align-items: center; gap: 8px; }}
             .sidebar .nav-link:hover, .sidebar .nav-link.active {{ background: #1890ff; color: white; }}
-            .sidebar .tree-list {{ list-style: none; padding-left: 0; margin: 0; }}
-            .main-content {{ margin-left: 240px; padding: 20px 30px; }}
-            .topbar {{ background: white; padding: 12px 24px; border-bottom: 1px solid #e5e9f2; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
-            .content-card {{ background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); padding: 24px; }}
-            .table-custom th {{ background: #f8f9fa; color: #444; font-weight: 600; }}
-            .table-custom td {{ vertical-align: middle; }}
-            .btn-xs {{ padding: 3px 8px; font-size: 12px; }}
+            .main-content {{ margin-left: 240px; padding: 15px 25px; }}
+            
+            /* 顶部面包屑 */
+            .topbar {{ background: white; padding: 12px 24px; display: flex; justify-content: space-between; align-items: center; border-radius: 8px 8px 0 0; }}
+            
+            /* 多页签栏 */
+            .tabs-bar {{ background: #f0f2f5; padding: 5px 15px 0 15px; display: flex; gap: 5px; border-bottom: 1px solid #e5e9f2; }}
+            .tab-item {{ background: white; padding: 6px 15px; border-radius: 6px 6px 0 0; font-size: 13px; cursor: pointer; border: 1px solid #e5e9f2; border-bottom: none; display: flex; align-items: center; gap: 8px; color: #555; }}
+            .tab-item.active {{ background: #1890ff; color: white; border-color: #1890ff; }}
+            .tab-item .close-btn {{ font-size: 12px; opacity: 0.7; }}
+            .tab-item .close-btn:hover {{ opacity: 1; color: red; }}
+            
+            .content-card {{ background: white; border-radius: 0 0 10px 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); padding: 24px; min-height: 80vh; }}
+            .table-custom th {{ background: #f8f9fa; }}
         </style>
     </head>
     <body>
@@ -84,15 +89,8 @@ def render_crm_layout(page_title, active_menu, content_html):
         <a href="/admin" class="brand">QUARKTWIN CRM</a>
         <ul class="nav flex-column mt-2">
             <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
-            <li class="nav-item">
-                <a class="nav-link" data-bs-toggle="collapse" href="#systemMenu"><i class="bi bi-gear"></i> 系统管理 <span class="float-end">▾</span></a>
-                <div class="collapse show" id="systemMenu">
-                    <ul class="list-unstyled ms-3">
-                        <li><a href="/admin/users" class="nav-link {menu_class('users')}"><i class="bi bi-people"></i> 用户管理</a></li>
-                        <li><a href="/admin/departments" class="nav-link {menu_class('dept')}"><i class="bi bi-building"></i> 部门管理</a></li>
-                    </ul>
-                </div>
-            </li>
+            <li class="nav-item"><a href="/admin/users" class="nav-link {menu_class('users')}"><i class="bi bi-people"></i> 用户管理</a></li>
+            <li class="nav-item"><a href="/admin/departments" class="nav-link {menu_class('dept')}"><i class="bi bi-building"></i> 部门管理</a></li>
             <li class="nav-item"><a href="/admin/orders" class="nav-link {menu_class('orders')}"><i class="bi bi-cart"></i> 订单管理</a></li>
             <li class="nav-item"><a href="/admin/products" class="nav-link {menu_class('products')}"><i class="bi bi-box"></i> 产品管理</a></li>
             <li class="nav-item"><a href="/admin/dashboard" class="nav-link {menu_class('dashboard')}"><i class="bi bi-graph-up"></i> BI 数据大屏</a></li>
@@ -100,27 +98,86 @@ def render_crm_layout(page_title, active_menu, content_html):
             <li class="nav-item"><a href="/admin/marketing_automation" class="nav-link {menu_class('marketing')}"><i class="bi bi-robot"></i> 自动营销</a></li>
             <li class="nav-item"><a href="/logout" class="nav-link text-danger"><i class="bi bi-box-arrow-right"></i> 退出系统</a></li>
         </ul>
-        
-        <hr style="border-color:#1e2d3d;">
-        <div class="px-3 text-muted small">部门分组</div>
-        <ul class="tree-list px-2 mb-4">
-            {depts_html if depts_html else '<li class="text-muted px-2">暂无部门</li>'}
-        </ul>
     </div>
 
     <div class="main-content">
+        <!-- 面包屑 -->
         <div class="topbar">
-            <div><i class="bi bi-list fs-4 me-3"></i> <span class="text-muted">首页 / </span> <strong>{page_title}</strong></div>
+            <div>
+                <i class="bi bi-list fs-4 me-3"></i>
+                <span class="text-muted">首页 / </span> <strong>{page_title}</strong>
+            </div>
             <div class="d-flex align-items-center gap-3">
                 <span class="badge bg-primary p-2">👤 {session.get('username')} ({session.get('role')})</span>
                 <a href="/logout" class="btn btn-sm btn-outline-danger">退出</a>
             </div>
         </div>
+        
+        <!-- 多页签栏 -->
+        <div class="tabs-bar" id="tabsBar">
+            <div class="tab-item active" data-url="{current_url}" data-title="{current_title}" onclick="switchTab('{current_url}')" ondblclick="closeTab('{current_url}')">
+                {current_title} <span class="close-btn" onclick="event.stopPropagation(); closeTab('{current_url}')">×</span>
+            </div>
+        </div>
+
         <div class="content-card">
             {content_html}
         </div>
     </div>
+    
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 多页签逻辑
+        let tabs = JSON.parse(localStorage.getItem('crm_tabs')) || [];
+        const currentUrl = '{current_url}';
+        const currentTitle = '{current_title}';
+
+        // 初始化当前页签
+        function initTab() {{
+            let exists = tabs.find(t => t.url === currentUrl);
+            if (!exists) {{
+                tabs.push({{ url: currentUrl, title: currentTitle }});
+                localStorage.setItem('crm_tabs', JSON.stringify(tabs));
+            }}
+            renderTabs();
+        }}
+
+        function renderTabs() {{
+            const bar = document.getElementById('tabsBar');
+            bar.innerHTML = '';
+            tabs.forEach(tab => {{
+                const div = document.createElement('div');
+                div.className = 'tab-item' + (tab.url === currentUrl ? ' active' : '');
+                div.setAttribute('onclick', `switchTab('${{tab.url}}')`);
+                div.setAttribute('ondblclick', `closeTab('${{tab.url}}')`);
+                div.innerHTML = `${{tab.title}} <span class="close-btn" onclick="event.stopPropagation(); closeTab('${{tab.url}}')">×</span>`;
+                bar.appendChild(div);
+            }});
+        }}
+
+        function switchTab(url) {{
+            if (url !== currentUrl) {{
+                window.location.href = url;
+            }}
+        }}
+
+        function closeTab(url) {{
+            tabs = tabs.filter(t => t.url !== url);
+            localStorage.setItem('crm_tabs', JSON.stringify(tabs));
+            if (url === currentUrl) {{
+                // 如果关的是当前页，跳转到最后一个未关闭的页
+                if (tabs.length > 0) {{
+                    window.location.href = tabs[tabs.length - 1].url;
+                }} else {{
+                    window.location.href = '/admin';
+                }}
+            }} else {{
+                renderTabs();
+            }}
+        }}
+
+        initTab();
+    </script>
     </body></html>
     """
 def admin_layout(content, page_title="QuarkTwin CRM"):
