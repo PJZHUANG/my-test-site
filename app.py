@@ -872,21 +872,41 @@ def admin_orders():
     cursor.execute("""
         SELECT o.id, o.customer_email, o.total_amount, o.status, o.created_at, 
                GROUP_CONCAT(CONCAT(p.name, ' (x', i.quantity, ')') SEPARATOR '<br>') as items
-        FROM shop_orders o JOIN shop_order_items i ON o.id = i.order_id
-        JOIN shop_products p ON i.product_id = p.id GROUP BY o.id ORDER BY o.id DESC
+        FROM shop_orders o 
+        JOIN shop_order_items i ON o.id = i.order_id
+        JOIN shop_products p ON i.product_id = p.id 
+        GROUP BY o.id ORDER BY o.id DESC
     """)
     orders = cursor.fetchall()
     db.close()
-    html = """
-    <html><head><title>Orders</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">📦 Order Management</h2>
-    <a href="/admin" class="btn btn-secondary mb-3">← Back</a>
-    <table class="table table-bordered bg-white shadow-sm"><thead class="table-dark"><tr><th>Order ID</th><th>Customer Email</th><th>Items</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody>
-    """
+    
+    rows = ""
     for row in orders:
-        html += f"<tr><td>#{row[0]}</td><td>{row[1]}</td><td>{row[5]}</td><td class='text-success fw-bold'>${row[2]}</td><td><span class='badge bg-info text-dark'>{row[3]}</span></td><td>{str(row[4])[:16]}</td></tr>"
-    html += "</tbody></table></div></body></html>"
-    return html
+        rows += f"""
+        <tr>
+            <td>#{row[0]}</td>
+            <td>{row[1]}</td>
+            <td>{row[5]}</td>
+            <td class="fw-bold text-success">${row[2]}</td>
+            <td><span class="badge bg-info text-dark">{row[3]}</span></td>
+            <td>{str(row[4])[:16]}</td>
+        </tr>
+        """
+        
+    content = f"""
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="m-0 fw-bold"><i class="bi bi-cart"></i> 订单管理</h5>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-custom">
+            <thead class="table-dark">
+                <tr><th>订单号</th><th>客户邮箱</th><th>商品明细</th><th>总金额</th><th>状态</th><th>时间</th></tr>
+            </thead>
+            <tbody>{rows if rows else '<tr><td colspan="6" class="text-center text-muted py-4">暂无订单</td></tr>'}</tbody>
+        </table>
+    </div>
+    """
+    return render_crm_layout("订单管理", "orders", content)
 
 # ==========================================
 # 🚀 核心：Excel 批量上传产品引擎
@@ -952,39 +972,9 @@ def admin_products():
     products = cursor.fetchall()
     db.close()
     
-    html = """
-    <html><head><title>Products</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet"></head>
-    <body class="p-5 bg-light"><div class="container"><h2 class="mb-4">🛒 Product Management</h2>
-    <a href="/admin" class="btn btn-secondary mb-3">← Back to Admin</a>
-    
-        <!-- 🚀 批量导入产品 -->
-    <div class="card mb-4 shadow-sm border border-primary">
-        <div class="card-body">
-            <h5 class="text-primary">📂 Bulk Import Products (Excel)</h5>
-            <form action="/admin/products/bulk_upload" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
-                <input type="file" name="excel_file" class="form-control form-control-sm w-50" accept=".xlsx, .xls" required>
-                <button type="submit" class="btn btn-primary btn-sm px-4" style="white-space: nowrap;">🚀 一键批量导入</button>
-            </form>
-            <small class="text-muted mt-2 d-block">* Excel must contain columns: Product Name, Model, Price, Stock (Optional: Description, Specs, Image URL)</small>
-        </div>
-    </div>
-    <form action="/admin/products/add" method="POST" enctype="multipart/form-data"><div class="row g-2">
-    <div class="col-md-3"><input type="text" name="name" class="form-control" placeholder="Product Name" required></div>
-    <div class="col-md-3"><input type="text" name="model" class="form-control" placeholder="Model" required></div>
-    <div class="col-md-2"><input type="number" step="0.01" name="price" class="form-control" placeholder="Price ($)" required></div>
-    <div class="col-md-2"><input type="number" name="stock" class="form-control" placeholder="Stock" required></div>
-    <div class="col-md-2"><button type="submit" class="btn btn-success w-100">Add</button></div>
-    </div>
-    <div class="mt-2"><input type="text" name="description" class="form-control" placeholder="Short Description" required></div>
-    <div class="mt-2"><input type="text" name="specs" class="form-control" placeholder='Tech Specs JSON (e.g. {"Voltage":"3.3V"})' required></div>
-    <div class="mt-2"><input type="file" name="product_image" class="form-control" accept="image/*" required></div>
-    </form>
-    </div></div>
-    
-    <table class="table table-bordered bg-white shadow-sm align-middle"><thead class="table-dark"><tr><th>ID</th><th>Name</th><th>Model</th><th>Price ($)</th><th>Stock</th><th>Action</th></tr></thead><tbody>
-    """
+    rows = ""
     for row in products:
-        html += f"""
+        rows += f"""
         <tr>
             <form action="/admin/products/edit/{row[0]}" method="POST">
                 <td>{row[0]}</td>
@@ -992,12 +982,56 @@ def admin_products():
                 <td>{row[2]}</td>
                 <td><input type="number" step="0.01" name="price" value="{row[3]}" class="form-control form-control-sm" style="width: 100px;" required></td>
                 <td><input type="number" name="stock" value="{row[4]}" class="form-control form-control-sm" style="width: 100px;" required></td>
-                <td><button type="submit" class="btn btn-primary btn-sm">💾 保存修改</button></td>
+                <td><button type="submit" class="btn btn-sm btn-primary">💾 保存修改</button></td>
             </form>
         </tr>
         """
-    html += "</tbody></table></div></body></html>"
-    return html
+        
+    content = f"""
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="m-0 fw-bold"><i class="bi bi-box"></i> 产品管理</h5>
+    </div>
+    
+    <!-- 批量上传 -->
+    <div class="card mb-4 border-primary shadow-sm">
+        <div class="card-body">
+            <h6 class="text-primary fw-bold">📂 Excel 批量导入产品</h6>
+            <form action="/admin/products/bulk_upload" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
+                <input type="file" name="excel_file" class="form-control form-control-sm w-50" accept=".xlsx, .xls" required>
+                <button type="submit" class="btn btn-primary btn-sm px-4" style="white-space: nowrap;">🚀 一键批量导入</button>
+            </form>
+            <small class="text-muted mt-2 d-block">* 表头需包含: Product Name, Model, Price, Stock</small>
+        </div>
+    </div>
+    
+    <!-- 添加单个产品 -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-body">
+            <h6 class="fw-bold">➕ 添加单个产品</h6>
+            <form action="/admin/products/add" method="POST" enctype="multipart/form-data" class="row g-2">
+                <div class="col-md-3"><input type="text" name="name" class="form-control form-control-sm" placeholder="产品名称" required></div>
+                <div class="col-md-3"><input type="text" name="model" class="form-control form-control-sm" placeholder="型号" required></div>
+                <div class="col-md-2"><input type="number" step="0.01" name="price" class="form-control form-control-sm" placeholder="价格 ($)" required></div>
+                <div class="col-md-2"><input type="number" name="stock" class="form-control form-control-sm" placeholder="库存" required></div>
+                <div class="col-md-2"><button type="submit" class="btn btn-success btn-sm w-100">添加</button></div>
+                <div class="col-md-6"><input type="text" name="description" class="form-control form-control-sm" placeholder="简短描述" required></div>
+                <div class="col-md-6"><input type="text" name="specs" class="form-control form-control-sm" placeholder='技术参数JSON (如 {"Voltage":"3.3V"})' required></div>
+                <div class="col-md-6"><input type="file" name="product_image" class="form-control form-control-sm" accept="image/*" required></div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- 产品列表 -->
+    <div class="table-responsive">
+        <table class="table table-hover table-custom align-middle">
+            <thead class="table-dark">
+                <tr><th>ID</th><th>名称</th><th>型号</th><th>价格 ($)</th><th>库存</th><th>操作</th></tr>
+            </thead>
+            <tbody>{rows if rows else '<tr><td colspan="6" class="text-center text-muted py-4">暂无产品</td></tr>'}</tbody>
+        </table>
+    </div>
+    """
+    return render_crm_layout("产品管理", "products", content)
 
 @app.route('/admin/products/add', methods=['POST'])
 def add_product():
