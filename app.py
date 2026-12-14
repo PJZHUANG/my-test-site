@@ -23,6 +23,106 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
 app = Flask(__name__)
+# ==========================================
+# 🚀 顶级 CRM 通用母版框架 (所有后台页面统一调用)
+# ==========================================
+def render_crm_layout(page_title, active_menu, content_html):
+    # 读取部门树，用于左侧展示
+    depts_html = ""
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("SELECT id, name, parent_id FROM departments ORDER BY parent_id, id")
+        depts = cursor.fetchall()
+        db.close()
+        
+        def build_tree(parent_id=0, indent=0):
+            html = ""
+            for d in depts:
+                if d[2] == parent_id:
+                    padding = "&nbsp;" * (indent * 4)
+                    html += f"""
+                    <li class="nav-item">
+                        <a class="nav-link text-light py-1" href="/admin/users?dept={d[1]}">
+                            {padding}📁 {d[1]}
+                        </a>
+                    </li>
+                    """
+                    html += build_tree(d[0], indent + 1)
+            return html
+            
+        depts_html = build_tree()
+    except: pass
+
+    menu_class = lambda m: "active bg-primary text-white rounded" if active_menu == m else ""
+
+    return f"""
+    <!DOCTYPE html>
+    <html lang="zh">
+    <head>
+        <meta charset="UTF-8">
+        <title>{page_title} | QuarkTwin CRM</title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+        <style>
+            body {{ background: #f0f2f5; font-family: 'Segoe UI', sans-serif; overflow-x: hidden; }}
+            .sidebar {{ width: 240px; background: #001529; min-height: 100vh; position: fixed; top: 0; left: 0; overflow-y: auto; padding-bottom: 30px; }}
+            .sidebar .brand {{ color: white; font-size: 18px; font-weight: 800; padding: 20px; border-bottom: 1px solid #1e2d3d; display: block; text-decoration: none; }}
+            .sidebar .nav-link {{ color: #a6adb4; padding: 10px 20px; font-size: 14px; display: flex; align-items: center; gap: 8px; }}
+            .sidebar .nav-link:hover, .sidebar .nav-link.active {{ background: #1890ff; color: white; }}
+            .sidebar .tree-list {{ list-style: none; padding-left: 0; margin: 0; }}
+            .main-content {{ margin-left: 240px; padding: 20px 30px; }}
+            .topbar {{ background: white; padding: 12px 24px; border-bottom: 1px solid #e5e9f2; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }}
+            .content-card {{ background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); padding: 24px; }}
+            .table-custom th {{ background: #f8f9fa; color: #444; font-weight: 600; }}
+            .table-custom td {{ vertical-align: middle; }}
+            .btn-xs {{ padding: 3px 8px; font-size: 12px; }}
+        </style>
+    </head>
+    <body>
+    <div class="sidebar">
+        <a href="/admin" class="brand">QUARKTWIN CRM</a>
+        <ul class="nav flex-column mt-2">
+            <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
+            <li class="nav-item">
+                <a class="nav-link" data-bs-toggle="collapse" href="#systemMenu"><i class="bi bi-gear"></i> 系统管理 <span class="float-end">▾</span></a>
+                <div class="collapse show" id="systemMenu">
+                    <ul class="list-unstyled ms-3">
+                        <li><a href="/admin/users" class="nav-link {menu_class('users')}"><i class="bi bi-people"></i> 用户管理</a></li>
+                        <li><a href="/admin/departments" class="nav-link {menu_class('dept')}"><i class="bi bi-building"></i> 部门管理</a></li>
+                    </ul>
+                </div>
+            </li>
+            <li class="nav-item"><a href="/admin/orders" class="nav-link {menu_class('orders')}"><i class="bi bi-cart"></i> 订单管理</a></li>
+            <li class="nav-item"><a href="/admin/products" class="nav-link {menu_class('products')}"><i class="bi bi-box"></i> 产品管理</a></li>
+            <li class="nav-item"><a href="/admin/dashboard" class="nav-link {menu_class('dashboard')}"><i class="bi bi-graph-up"></i> BI 数据大屏</a></li>
+            <li class="nav-item"><a href="/admin/blog" class="nav-link {menu_class('blog')}"><i class="bi bi-pencil"></i> 内容引擎</a></li>
+            <li class="nav-item"><a href="/admin/marketing_automation" class="nav-link {menu_class('marketing')}"><i class="bi bi-robot"></i> 自动营销</a></li>
+            <li class="nav-item"><a href="/logout" class="nav-link text-danger"><i class="bi bi-box-arrow-right"></i> 退出系统</a></li>
+        </ul>
+        
+        <hr style="border-color:#1e2d3d;">
+        <div class="px-3 text-muted small">部门分组</div>
+        <ul class="tree-list px-2 mb-4">
+            {depts_html if depts_html else '<li class="text-muted px-2">暂无部门</li>'}
+        </ul>
+    </div>
+
+    <div class="main-content">
+        <div class="topbar">
+            <div><i class="bi bi-list fs-4 me-3"></i> <span class="text-muted">首页 / </span> <strong>{page_title}</strong></div>
+            <div class="d-flex align-items-center gap-3">
+                <span class="badge bg-primary p-2">👤 {session.get('username')} ({session.get('role')})</span>
+                <a href="/logout" class="btn btn-sm btn-outline-danger">退出</a>
+            </div>
+        </div>
+        <div class="content-card">
+            {content_html}
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    </body></html>
+    """
 def admin_layout(content, page_title="QuarkTwin CRM"):
     """顶级大厂后台通用布局模板"""
     current_user = session.get('username', 'Guest')
@@ -1251,117 +1351,46 @@ def send_quote(customer_id):
 def admin_users():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
-        
     db = get_db()
     cursor = db.cursor()
-    
-    # 添加员工
     if request.method == 'POST':
-        new_username = request.form['username']
-        new_password = request.form['password']
-        new_role = request.form['role']
-        new_dept = request.form['department']
-        new_real_name = request.form.get('real_name', '')
-        new_email = request.form.get('email', '')
         try:
-            cursor.execute("INSERT INTO users (username, password, role, department, real_name, email) VALUES (%s, %s, %s, %s, %s, %s)", 
-                           (new_username, new_password, new_role, new_dept, new_real_name, new_email))
+            cursor.execute("INSERT INTO users (username, password, role, department, real_name, email) VALUES (%s,%s,%s,%s,%s,%s)", (
+                request.form['username'], request.form['password'], request.form['role'], request.form['department'],
+                request.form.get('real_name',''), request.form.get('email','')
+            ))
             db.commit()
-            log_action(f"添加了员工：{new_username}，部门：{new_dept}")
-        except:
-            pass
-            
-    # 删除员工
-    if request.args.get('delete'):
-        del_user = request.args.get('delete')
-        if del_user != 'boss':
-            cursor.execute("DELETE FROM users WHERE username = %s", (del_user,))
-            db.commit()
-            log_action(f"开除了员工：{del_user}")
-            
-    # 编辑员工
-    if request.args.get('edit'):
-        edit_id = request.args.get('edit')
-        cursor.execute("SELECT id, username, role, department, real_name, email FROM users WHERE id = %s", (edit_id,))
-        edit_user = cursor.fetchone()
-        
-    cursor.execute("SELECT id, username, role, department, real_name, email FROM users ORDER BY id")
+        except: pass
+    if request.args.get('delete') and request.args.get('delete') != 'boss':
+        cursor.execute("DELETE FROM users WHERE username=%s", (request.args.get('delete'),))
+        db.commit()
+    dept_filter = request.args.get('dept', '')
+    if dept_filter:
+        cursor.execute("SELECT id,username,role,department,real_name,email FROM users WHERE department=%s", (dept_filter,))
+    else:
+        cursor.execute("SELECT id,username,role,department,real_name,email FROM users")
     users = cursor.fetchall()
     cursor.execute("SELECT name FROM departments")
     depts = [d[0] for d in cursor.fetchall()]
     db.close()
-    
-    # 部门下拉选项
-    dept_options = "".join([f"<option value='{d}'>{d}</option>" for d in depts])
-    
-    # 用户表格行
-    users_html = ""
-    for u in users:
-        del_btn = f'<a href="/admin/users?delete={u[1]}" class="btn btn-sm btn-outline-danger" onclick="return confirm(\'确定开除 {u[1]}？\');">🗑️ 删除</a>' if u[1] != 'boss' else '<span class="badge bg-warning text-dark">老板</span>'
-        edit_btn = f'<a href="/admin/users?edit={u[0]}" class="btn btn-sm btn-outline-primary">✏️ 编辑</a>' if u[1] != 'boss' else ''
-        users_html += f"""
-        <tr>
-            <td>{u[0]}</td>
-            <td><strong>{u[1]}</strong></td>
-            <td>{u[4] or '-'}</td>
-            <td>{u[5] or '-'}</td>
-            <td><span class="badge bg-info text-dark">{u[2]}</span></td>
-            <td><span class="badge bg-secondary">{u[3]}</span></td>
-            <td>{edit_btn} {del_btn}</td>
-        </tr>
-        """
-    
-    # 表单（新增/编辑共用）
-    edit_mode = request.args.get('edit')
-    form_title = "编辑员工" if edit_mode else "添加新员工"
-    prefill = ""
-    if edit_mode:
-        cursor = get_db().cursor()
-        cursor.execute("SELECT username, password, role, department, real_name, email FROM users WHERE id = %s", (edit_mode,))
-        prefill = cursor.fetchone()
-    
-    form_html = f"""
-    <form method="POST" class="row g-2">
-        <div class="col-md-3"><input type="text" name="username" class="form-control" placeholder="账号" value="{prefill[0] if prefill else ''}" required></div>
-        <div class="col-md-3"><input type="text" name="password" class="form-control" placeholder="密码" value="{prefill[1] if prefill else ''}" required></div>
-        <div class="col-md-3"><input type="text" name="real_name" class="form-control" placeholder="真实姓名" value="{prefill[4] if prefill else ''}"></div>
-        <div class="col-md-3"><input type="email" name="email" class="form-control" placeholder="邮箱" value="{prefill[5] if prefill else ''}"></div>
-        <div class="col-md-3">
-            <select name="role" class="form-select">
-                <option value="sales" {'selected' if prefill and prefill[2]=='sales' else ''}>业务员</option>
-                <option value="boss" {'selected' if prefill and prefill[2]=='boss' else ''}>老板</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <select name="department" class="form-select">
-                <option value="未分组">未分组</option>
-                {dept_options}
-            </select>
-        </div>
-        <div class="col-md-6"><button type="submit" class="btn btn-success w-100">{'💾 保存修改' if edit_mode else '➕ 添加员工'}</button></div>
-    </form>
-    """
-    
+    dept_opts = "".join([f"<option value='{d}'>{d}</option>" for d in depts])
+    rows = "".join([
+        f"<tr><td>{u[0]}</td><td>{u[1]}</td><td>{u[4]}</td><td>{u[5]}</td><td><span class='badge bg-info'>{u[2]}</span></td><td>{u[3]}</td><td><a href='?delete={u[1]}' class='btn btn-xs btn-outline-danger'>删除</a></td></tr>"
+        for u in users
+    ])
     content = f"""
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <h5>{form_title}</h5>
-            {form_html}
-        </div>
-    </div>
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
-            <table class="table table-hover mb-0">
-                <thead class="table-dark">
-                    <tr><th>ID</th><th>账号</th><th>真实姓名</th><th>邮箱</th><th>角色</th><th>部门</th><th>操作</th></tr>
-                </thead>
-                <tbody>{users_html}</tbody>
-            </table>
-        </div>
-    </div>
+    <form method="POST" class="row g-2 mb-4 p-3 bg-light rounded">
+        <div class="col-md-2"><input name="username" class="form-control" placeholder="账号" required></div>
+        <div class="col-md-2"><input name="password" class="form-control" placeholder="密码" required></div>
+        <div class="col-md-2"><input name="real_name" class="form-control" placeholder="姓名"></div>
+        <div class="col-md-2"><input name="email" class="form-control" placeholder="邮箱"></div>
+        <div class="col-md-2"><select name="role" class="form-select"><option value="sales">业务员</option><option value="boss">老板</option></select></div>
+        <div class="col-md-2"><select name="department" class="form-select"><option value="未分组">未分组</option>{dept_opts}</select></div>
+        <div class="col-md-12"><button class="btn btn-success w-100">➕ 新增员工</button></div>
+    </form>
+    <table class="table table-hover"><thead class="table-dark"><tr><th>ID</th><th>账号</th><th>姓名</th><th>邮箱</th><th>角色</th><th>部门</th><th>操作</th></tr></thead><tbody>{rows}</tbody></table>
     """
-    
-    return admin_layout(content, "用户管理")
+    return render_crm_layout("用户管理", "users", content)
 @app.route('/admin/audit_logs')
 def audit_logs():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -1908,63 +1937,32 @@ def admin_system():
 def admin_departments():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
-        
     db = get_db()
     cursor = db.cursor()
-    
     if request.method == 'POST':
-        dept_name = request.form['dept_name']
-        parent_id = request.form.get('parent_id', 0)
         try:
-            cursor.execute("INSERT INTO departments (name, parent_id) VALUES (%s, %s)", (dept_name, parent_id))
+            cursor.execute("INSERT INTO departments (name, parent_id) VALUES (%s,%s)", (request.form['dept_name'], request.form.get('parent_id', 0)))
             db.commit()
-            log_action(f"创建部门：{dept_name}")
         except: pass
-        
     if request.args.get('delete'):
-        cursor.execute("DELETE FROM departments WHERE id = %s", (request.args.get('delete'),))
+        cursor.execute("DELETE FROM departments WHERE id=%s", (request.args.get('delete'),))
         db.commit()
-        
-    # 获取所有部门，构建树形展示
-    cursor.execute("SELECT id, name, parent_id FROM departments ORDER BY parent_id, id")
+    cursor.execute("SELECT id,name,parent_id FROM departments ORDER BY parent_id,id")
     depts = cursor.fetchall()
     db.close()
-    
-    # 构建树形 HTML
-    dept_tree = ""
-    for d in depts:
-        indent = "&nbsp;&nbsp;&nbsp;&nbsp;" * (1 if d[2] != 0 else 0)
-        prefix = "└─ " if d[2] != 0 else "■ "
-        dept_tree += f"<tr><td>{d[0]}</td><td>{indent}{prefix}{d[1]}</td><td><a href='/admin/departments?delete={d[0]}' class='btn btn-sm btn-outline-danger' onclick='return confirm(\"删除部门？\");'>删除</a></td></tr>"
-        
+    rows = "".join([
+        f"<tr><td>{d[0]}</td><td>{'&nbsp;&nbsp;' * (1 if d[2]!=0 else 0)}{'└─ ' if d[2]!=0 else '■ '}{d[1]}</td><td><a href='?delete={d[0]}' class='btn btn-xs btn-outline-danger'>删除</a></td></tr>"
+        for d in depts
+    ])
     content = f"""
-    <div class="card shadow-sm mb-4">
-        <div class="card-body">
-            <h5>添加新部门</h5>
-            <form method="POST" class="row g-2">
-                <div class="col-md-4"><input type="text" name="dept_name" class="form-control" placeholder="部门名称" required></div>
-                <div class="col-md-4">
-                    <select name="parent_id" class="form-select">
-                        <option value="0">顶级部门</option>
-                        {"".join([f"<option value='{d[0]}'>{d[1]}</option>" for d in depts if d[2] == 0])}
-                    </select>
-                </div>
-                <div class="col-md-4"><button type="submit" class="btn btn-success w-100">➕ 添加部门</button></div>
-            </form>
-        </div>
-    </div>
-    
-    <div class="card shadow-sm">
-        <div class="card-body p-0">
-            <table class="table table-hover mb-0">
-                <thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead>
-                <tbody>{dept_tree}</tbody>
-            </table>
-        </div>
-    </div>
+    <form method="POST" class="row g-2 mb-4 p-3 bg-light rounded">
+        <div class="col-md-4"><input name="dept_name" class="form-control" placeholder="新部门名称" required></div>
+        <div class="col-md-4"><select name="parent_id" class="form-select"><option value="0">顶级部门</option>{''.join([f"<option value='{d[0]}'>{d[1]}</option>" for d in depts if d[2]==0])}</select></div>
+        <div class="col-md-4"><button class="btn btn-success w-100">➕ 添加部门</button></div>
+    </form>
+    <table class="table table-hover"><thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead><tbody>{rows}</tbody></table>
     """
-    
-    return admin_layout(content, "部门管理")
+    return render_crm_layout("部门管理", "dept", content)
 @app.route('/admin')
 def admin():
     if not session.get('logged_in'):
@@ -1972,168 +1970,29 @@ def admin():
     try:
         db = get_db()
         cursor = db.cursor()
-        if session.get('role') == 'boss':
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag, company, phone, country FROM customers ORDER BY id DESC")
-        else:
-            cursor.execute("SELECT id, name, email, message, status, assigned_to, image_url, ai_tag, company, phone, country FROM customers WHERE assigned_to = %s ORDER BY id DESC", (session.get('username'),))
-        rows = cursor.fetchall()
-        
-        cursor.execute("SELECT status, COUNT(*) FROM customers GROUP BY status")
-        status_counts = dict(cursor.fetchall())
-        pending_count = status_counts.get('Pending', 0)
-        closed_count = status_counts.get('Closed', 0)
-        total_count = len(rows)
-        
-        cursor.execute("SELECT username FROM users WHERE role = 'sales'")
-        sales_users = [u[0] for u in cursor.fetchall()]
+        # 简单统计
+        cursor.execute("SELECT COUNT(*) FROM customers")
+        total_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM customers WHERE status='Pending'")
+        pending_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM customers WHERE status='Closed'")
+        closed_count = cursor.fetchone()[0]
         db.close()
         
-        action_btns = """
-        <div class="d-flex flex-wrap gap-2 mb-3">
-            <a href="/admin/marketing_automation" class="btn btn-warning btn-sm fw-bold text-dark">AUTO MARKETING</a>
-        """
-        if session.get('role') == 'boss':
-            action_btns += """
-            <a href="/admin/orders" class="btn btn-primary btn-sm">📦 VIEW ORDERS</a>
-            <a href="/admin/products" class="btn btn-warning btn-sm">🛒 MANAGE PRODUCTS</a>
-            <a href="/admin/bulk_email" class="btn btn-danger btn-sm">📧 AI MARKETING</a>
-            <a href="/admin/system" class="btn btn-primary btn-sm">⚙️ SYSTEM</a>
-            <a href="/admin/dashboard" class="btn btn-info btn-sm">📊 BI DASHBOARD</a>
-            <a href="/admin/audit_logs" class="btn btn-dark btn-sm">👁️ AUDIT LOGS</a>
-            <a href="/admin/blog" class="btn btn-sm" style="background-color: #e83e8c; color: white;">✍️ AI CONTENT</a>
-            <a href="/admin/performance" class="btn btn-success btn-sm">🏆 SALES PERF</a>
-            <a href="/export" class="btn btn-secondary btn-sm">📥 EXPORT EXCEL</a>
-            """
-        action_btns += "</div>"
-        
-        html = f"""
-        <html><head><title>QuarkTwin Admin</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-        <style>
-            body {{ background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }}
-            .table-container {{ overflow-x: auto; }}
-            .table th, .table td {{ white-space: nowrap; vertical-align: middle; }}
-            .action-cell {{ display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }}
-            .customer-info {{ font-size: 13px; line-height: 1.5; }}
-            .customer-info strong {{ color: #0d6efd; }}
-        </style>
-        </head>
-        <body class="p-4">
-        <div class="container-fluid">
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-                <h2 class="m-0 fw-bold text-dark">Welcome, {session.get('username')} <span class="badge bg-secondary fs-6">{session.get('role')}</span></h2>
-                <a href="/logout" class="btn btn-dark btn-sm px-4">🔒 LOG OUT</a>
-            </div>
-            
-            {action_btns}
-            
-            <div class="row mb-4 g-3">
-                <div class="col-md-4"><div class="card bg-primary text-white text-center p-3 shadow-sm border-0 rounded-3"><h5>总询盘</h5><h2 class="m-0 fw-bold">{total_count}</h2></div></div>
-                <div class="col-md-4"><div class="card bg-warning text-dark text-center p-3 shadow-sm border-0 rounded-3"><h5>待处理</h5><h2 class="m-0 fw-bold">{pending_count}</h2></div></div>
-                <div class="col-md-4"><div class="card bg-success text-white text-center p-3 shadow-sm border-0 rounded-3"><h5>已成交</h5><h2 class="m-0 fw-bold">{closed_count}</h2></div></div>
-            </div>
-
-            <div class="card shadow-sm border-0 rounded-3">
-                <div class="table-container">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-dark">
-                            <tr>
-                                <th>ID</th>
-                                <th>客户信息 (Company / Name)</th>
-                                <th>联系方式</th>
-                                <th>需求 & 附件</th>
-                                <th>AI 标签</th>
-                                <th>负责人 (分配)</th>
-                                <th>状态</th>
-                                <th style="min-width: 250px;">操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-        """
-        for row in rows:
-            cid, name, email, msg, status, assigned, img, tag, company, phone, country = row
-            display_email = email if session.get('role') == 'boss' else mask_email(email)
-            
-            # 状态流转下拉框
-            status_html = f"""
-            <select onchange="window.location.href='/update_status/{cid}/'+this.value" class="form-select form-select-sm" style="width: 110px;">
-                <option value="Pending" {'selected' if status=='Pending' else ''}>Pending</option>
-                <option value="Contacted" {'selected' if status=='Contacted' else ''}>Contacted</option>
-                <option value="Quoted" {'selected' if status=='Quoted' else ''}>Quoted</option>
-                <option value="Closed" {'selected' if status=='Closed' else ''}>Closed</option>
-            </select>
-            """
-            
-            # 负责人分配
-            if session.get('role') == 'boss':
-                options = ''.join([f"<option value='{u}' {'selected' if assigned==u else ''}>{u}</option>" for u in sales_users])
-                assigned_html = f"""
-                <select onchange="window.location.href='/assign/{cid}/'+this.value" class="form-select form-select-sm" style="width: 100px;">
-                    <option value="Unassigned" {'selected' if assigned=='Unassigned' else ''}>None</option>
-                    {options}
-                </select>
-                """
-            else:
-                assigned_html = f"<span class='badge bg-info text-dark'>{assigned}</span>"
-
-            # 标签渲染
-            tag_color = "secondary"
-            if "高意向" in (tag or ''): tag_color = "success"
-            elif "垃圾" in (tag or ''): tag_color = "danger"
-            elif "比价" in (tag or ''): tag_color = "warning"
-            elif "技术" in (tag or ''): tag_color = "info"
-            tag_html = f"<span class='badge bg-{tag_color}'>{(tag or '未分类')}</span>"
-            
-            image_thumb = f'<br><a href="{img}" target="_blank"><img src="{img}" style="max-height: 40px; border-radius: 5px; margin-top: 5px;"></a>' if img else ''
-
-            # 🚀 客户信息拼装
-            customer_info = f"""
-            <div class="customer-info">
-                <strong>{company or 'N/A'}</strong><br>
-                👤 {name}
-            </div>
-            """
-            
-            contact_info = f"""
-            <div class="customer-info">
-                ✉️ {display_email}<br>
-                📞 {phone or 'N/A'}<br>
-                🌍 {country or 'N/A'}
-            </div>
-            """
-
-            action_btn = f"""
-            <div class="action-cell">
-                <a href="/ai_reply/{cid}" class="btn btn-sm text-white" style="background-color: #6f42c1;">🤖 AI 回复</a>
-                <a href="/admin/follow_up/{cid}" class="btn btn-info btn-sm text-dark">📝 跟进</a>
-                <a href="/admin/analyze_customer/{cid}" class="btn btn-warning btn-sm text-dark">🧠 分析</a>
-            </div>
-            """
-            
-            html += f"""
-            <tr>
-                <td>{cid}</td>
-                <td>{customer_info}</td>
-                <td>{contact_info}</td>
-                <td><div style="max-width: 250px; white-space: normal; font-size: 14px;">{msg} {image_thumb}</div></td>
-                <td>{tag_html}</td>
-                <td>{assigned_html}</td>
-                <td>{status_html}</td>
-                <td>{action_btn}</td>
-            </tr>
-            """
-            
-        html += """
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+        content = f"""
+        <div class="row g-3">
+            <div class="col-md-4"><div class="card bg-primary text-white border-0 shadow-sm"><div class="card-body text-center"><h5>总询盘</h5><h2>{total_count}</h2></div></div></div>
+            <div class="col-md-4"><div class="card bg-warning text-dark border-0 shadow-sm"><div class="card-body text-center"><h5>待处理</h5><h2>{pending_count}</h2></div></div></div>
+            <div class="col-md-4"><div class="card bg-success text-white border-0 shadow-sm"><div class="card-body text-center"><h5>已成交</h5><h2>{closed_count}</h2></div></div></div>
         </div>
-        </body>
-        </html>
+        <div class="mt-4">
+            <h5 class="fw-bold">🚀 欢迎回到 QuarkTwin 智能外贸 CRM</h5>
+            <p class="text-muted">请通过左侧导航栏管理您的客户、订单、产品和营销系统。</p>
+        </div>
         """
-        return html
+        return render_crm_layout("工作台", "home", content)
     except Exception as e:
-        return f"<h2>Database Error: {str(e)}</h2>", 500
+        return f"<h2>Error: {str(e)}</h2>"
 
 if __name__ == '__main__':
     app.run()
