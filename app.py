@@ -99,7 +99,6 @@ def render_crm_layout(page_title, active_menu, content_html):
         <a href="/admin" class="brand">QUARKTWIN CRM</a>
         <ul class="nav flex-column mt-2">
             <li class="nav-item"><a href="/admin/home" class="nav-link {menu_class('homepage')}"><i class="bi bi-house-door"></i> 首页</a></li>
-            <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
             <li class="nav-item"><a href="/admin/customers" class="nav-link {menu_class('customers')}"><i class="bi bi-person-lines-fill"></i> 客户管理</a></li>
             
             <!-- 🚀 系统管理折叠菜单 -->
@@ -514,7 +513,7 @@ def login():
             session['logged_in'] = True
             session['username'] = user[1]
             session['role'] = user[2]
-            return redirect(url_for('admin'))
+            return redirect(url_for('admin_home'))
         return "<h3>Invalid credentials! <a href='/login'>Try again</a></h3>"
     return render_template('login.html')
 
