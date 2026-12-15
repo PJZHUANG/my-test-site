@@ -2309,7 +2309,7 @@ def admin_home():
     summary_html = ""
     if mode == 'month' and daily_summary:
         summary_rows = "".join([
-            f"<tr><td class='text-start'>{str(r[0])}</td><td class='text-start'>{r[1]} 单</td><td class='text-start fw-bold text-success'>${float(r[2] or 0):.2f}</td></tr>"
+            f"<tr><td style='text-align:left;'>{str(r[0])}</td><td style='text-align:right; font-variant-numeric: tabular-nums;'>{r[1]} 单</td><td style='text-align:right; font-weight:bold; color:#198754;'>${float(r[2] or 0):.2f}</td></tr>"
             for r in daily_summary
         ])
         summary_html = f"""
@@ -2318,7 +2318,7 @@ def admin_home():
             <div class="table-responsive">
                 <table class="table table-hover table-custom">
                     <thead class="table-light">
-                        <tr><th class="text-start">日期</th><th class="text-start">订单数</th><th class="text-start">金额合计</th></tr>
+                        <tr><th style="text-align:left;">日期</th><th style="text-align:right;">订单数</th><th style="text-align:right;">金额合计</th></tr>
                     </thead>
                     <tbody>{summary_rows}</tbody>
                 </table>
