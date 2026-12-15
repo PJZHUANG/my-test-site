@@ -2192,26 +2192,86 @@ def admin_customers():
 def admin_home():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
+
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    selected_date = request.args.get('date', '').strip()
+    selected_month = request.args.get('month', '').strip()
+    mode = 'day'
+
+    if selected_month and not selected_date:
+        mode = 'month'
+        selected_date = today_str
+    elif selected_date:
+        mode = 'day'
+        selected_month = selected_date[:7]
+    else:
+        selected_date = today_str
+        selected_month = today_str[:7]
+
     db = get_db()
     cursor = db.cursor()
-    cursor.execute("""
-        SELECT o.id, o.customer_email, o.total_amount, o.created_at,
-               c.id AS customer_id, c.customer_code, c.name AS customer_name,
-               c.company, c.assigned_to,
-               u.real_name AS sales_real_name, u.username AS sales_username
-        FROM shop_orders o
-        LEFT JOIN customers c ON c.email = o.customer_email
-        LEFT JOIN users u ON u.username = c.assigned_to
-        WHERE o.status = 'Paid' AND DATE(o.created_at) = CURDATE()
-        ORDER BY o.id DESC
-    """)
-    today_orders = cursor.fetchall()
+
+    orders = []
+    daily_summary = []
+
+    if mode == 'month':
+        try:
+            datetime.strptime(selected_month, '%Y-%m')
+        except:
+            selected_month = today_str[:7]
+
+        cursor.execute("""
+            SELECT o.id, o.customer_email, o.total_amount, o.created_at,
+                   c.id AS customer_id, c.customer_code, c.name AS customer_name,
+                   c.company, c.assigned_to,
+                   u.real_name AS sales_real_name, u.username AS sales_username
+            FROM shop_orders o
+            LEFT JOIN customers c ON c.email = o.customer_email
+            LEFT JOIN users u ON u.username = c.assigned_to
+            WHERE o.status = 'Paid'
+              AND DATE_FORMAT(o.created_at, '%Y-%m') = %s
+              AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
+            ORDER BY o.id DESC
+        """, (selected_month,))
+        orders = cursor.fetchall()
+
+        cursor.execute("""
+            SELECT DATE(o.created_at) AS d, COUNT(*) AS cnt, SUM(o.total_amount) AS amt
+            FROM shop_orders o
+            WHERE o.status = 'Paid'
+              AND DATE_FORMAT(o.created_at, '%Y-%m') = %s
+              AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
+            GROUP BY DATE(o.created_at)
+            ORDER BY d DESC
+        """, (selected_month,))
+        daily_summary = cursor.fetchall()
+    else:
+        try:
+            datetime.strptime(selected_date, '%Y-%m-%d')
+        except:
+            selected_date = today_str
+
+        cursor.execute("""
+            SELECT o.id, o.customer_email, o.total_amount, o.created_at,
+                   c.id AS customer_id, c.customer_code, c.name AS customer_name,
+                   c.company, c.assigned_to,
+                   u.real_name AS sales_real_name, u.username AS sales_username
+            FROM shop_orders o
+            LEFT JOIN customers c ON c.email = o.customer_email
+            LEFT JOIN users u ON u.username = c.assigned_to
+            WHERE o.status = 'Paid'
+              AND DATE(o.created_at) = %s
+              AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
+            ORDER BY o.id DESC
+        """, (selected_date,))
+        orders = cursor.fetchall()
+
     db.close()
 
-    order_count = len(today_orders)
+    order_count = len(orders)
     cards = ""
 
-    for row in today_orders:
+    for row in orders:
         oid, email, amount, created, cid, ccode, cname, company, assigned, real_name, uname = row
         display_code = ccode or (f"CU{cid:05d}" if cid else "未知编号")
         customer_display = company or cname or email or "未知客户"
@@ -2225,7 +2285,7 @@ def admin_home():
         <div class="order-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-success">订单 #{oid}</span>
-                <small class="text-muted">{str(created)[11:16]}</small>
+                <small class="text-muted">{str(created)[:16]}</small>
             </div>
             <p class="mb-1 fw-bold text-dark">🎉 恭喜 <span class="text-primary">{sales_display}</span></p>
             <p class="mb-1">获取客户 <span class="text-danger fw-bold">{customer_display}</span>（{display_code}）</p>
@@ -2243,7 +2303,30 @@ def admin_home():
         </div>
         """
     else:
-        marquee_html = '<div class="text-center text-muted py-5"><h5>今日暂无成交订单，继续加油！</h5></div>'
+        marquee_html = '<div class="text-center text-muted py-5"><h5>该时间段暂无成交订单，继续加油！</h5></div>'
+
+    summary_html = ""
+    if mode == 'month' and daily_summary:
+        summary_rows = "".join([
+            f"<tr><td>{str(r[0])}</td><td>{r[1]} 单</td><td class='fw-bold text-success'>${float(r[2]):.2f}</td></tr>"
+            for r in daily_summary
+        ])
+        summary_html = f"""
+        <div class="mt-4">
+            <h5 class="fw-bold mb-3">📅 月度每日订单明细 ({selected_month})</h5>
+            <div class="table-responsive">
+                <table class="table table-hover table-custom">
+                    <thead class="table-light">
+                        <tr><th>日期</th><th>订单数</th><th>金额合计</th></tr>
+                    </thead>
+                    <tbody>{summary_rows}</tbody>
+                </table>
+            </div>
+        </div>
+        """
+
+    min_year = datetime.now().year - 3
+    title_prefix = f"{selected_month} 月" if mode == 'month' else f"{selected_date} "
 
     content = f"""
     <style>
@@ -2254,11 +2337,46 @@ def admin_home():
         .order-marquee:hover .order-track {{ animation-play-state: paused; }}
         @keyframes orderScroll {{ 0% {{ transform: translateX(0); }} 100% {{ transform: translateX(-50%); }} }}
     </style>
-    <div class="text-center mb-4">
-        <h3 class="fw-bold">🎉 今日已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
-        <p class="text-muted">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
+
+    <div class="row">
+        <div class="col-md-3 mb-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">📅 订单日期筛选</h5>
+
+                    <form method="GET" class="mb-4">
+                        <label class="form-label small fw-bold">按日查询</label>
+                        <div class="d-flex gap-2">
+                            <input type="date" name="date" class="form-control form-control-sm"
+                                   value="{selected_date}" min="{min_year}-01-01" max="{today_str}">
+                            <button type="submit" class="btn btn-primary btn-sm">查询</button>
+                        </div>
+                    </form>
+
+                    <form method="GET">
+                        <label class="form-label small fw-bold">按月查询</label>
+                        <div class="d-flex gap-2">
+                            <input type="month" name="month" class="form-control form-control-sm"
+                                   value="{selected_month}" min="{min_year}-01" max="{today_str[:7]}">
+                            <button type="submit" class="btn btn-success btn-sm">查询</button>
+                        </div>
+                    </form>
+
+                    <small class="text-muted d-block mt-3">* 可追溯最近3年订单，选择日期或月份后点击查询</small>
+                    <a href="/admin/home" class="btn btn-outline-secondary btn-sm w-100 mt-3">回到今天</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            <div class="text-center mb-4">
+                <h3 class="fw-bold">🎉 {title_prefix}已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
+                <p class="text-muted">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
+            </div>
+            {marquee_html}
+            {summary_html}
+        </div>
     </div>
-    {marquee_html}
     """
     return render_crm_layout("首页", "homepage", content)
 def admin():
