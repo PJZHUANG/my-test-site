@@ -2209,7 +2209,7 @@ def admin_home():
     db.close()
 
     order_count = len(today_orders)
-    order_items_html = ""
+    cards = ""
 
     for row in today_orders:
         oid, email, amount, created, cid, ccode, cname, company, assigned, real_name, uname = row
@@ -2221,34 +2221,44 @@ def admin_home():
         except:
             amt_display = amount
 
-        order_items_html += f"""
-        <div class="col-md-6 col-lg-4 mb-3">
-            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1890ff;">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="badge bg-success">订单 #{oid}</span>
-                        <small class="text-muted">{str(created)[11:16]}</small>
-                    </div>
-                    <p class="mb-1 fw-bold text-dark">
-                        🎉 恭喜 <span class="text-primary">{sales_display}</span>
-                    </p>
-                    <p class="mb-1">
-                        获取客户 <span class="text-danger fw-bold">{customer_display}</span>（{display_code}）
-                    </p>
-                    <p class="mb-0 fw-bold text-success fs-5">
-                        订单：{amt_display}美元以上
-                    </p>
-                </div>
+        cards += f"""
+        <div class="order-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-success">订单 #{oid}</span>
+                <small class="text-muted">{str(created)[11:16]}</small>
             </div>
+            <p class="mb-1 fw-bold text-dark">🎉 恭喜 <span class="text-primary">{sales_display}</span></p>
+            <p class="mb-1">获取客户 <span class="text-danger fw-bold">{customer_display}</span>（{display_code}）</p>
+            <p class="mb-0 fw-bold text-success fs-5">订单：{amt_display}美元以上</p>
         </div>
         """
 
+    if cards:
+        marquee_html = f"""
+        <div class="order-marquee">
+            <div class="order-track">
+                <div class="order-group">{cards}</div>
+                <div class="order-group">{cards}</div>
+            </div>
+        </div>
+        """
+    else:
+        marquee_html = '<div class="text-center text-muted py-5"><h5>今日暂无成交订单，继续加油！</h5></div>'
+
     content = f"""
+    <style>
+        .order-marquee {{ overflow: hidden; width: 100%; position: relative; }}
+        .order-track {{ display: flex; width: max-content; animation: orderScroll 45s linear infinite; }}
+        .order-group {{ display: flex; gap: 20px; padding-right: 20px; }}
+        .order-card {{ width: 360px; flex: 0 0 360px; background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); border-left: 4px solid #1890ff; padding: 18px 20px; }}
+        .order-marquee:hover .order-track {{ animation-play-state: paused; }}
+        @keyframes orderScroll {{ 0% {{ transform: translateX(0); }} 100% {{ transform: translateX(-50%); }} }}
+    </style>
     <div class="text-center mb-4">
         <h3 class="fw-bold">🎉 今日已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
-        <p class="text-muted">每一份成交都是团队努力的结果！</p>
+        <p class="text-muted">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
     </div>
-    {f'<div class="row">{order_items_html}</div>' if order_items_html else '<div class="text-center text-muted py-5"><h5>今日暂无成交订单，继续加油！</h5></div>'}
+    {marquee_html}
     """
     return render_crm_layout("首页", "homepage", content)
 def admin():
