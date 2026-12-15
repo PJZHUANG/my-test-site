@@ -83,15 +83,15 @@ def render_crm_layout(page_title, active_menu, content_html):
             .content-card {{ background: white; border-radius: 0 0 10px 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.03); padding: 24px; min-height: 80vh; }}
             .table-custom th {{ background: #f8f9fa; }}
                     /* 🚀 全局表格防挤压自适应 */
-            .table-responsive {
+            .table-responsive {{
                 overflow-x: auto;
                 -webkit-overflow-scrolling: touch;
-            }
-            .table-custom th, .table-custom td {
+            }}
+            .table-custom th, .table-custom td {{
                 vertical-align: middle;
                 white-space: nowrap;
                 padding: 12px 15px;
-            }
+            }}
         </style>
     </head>
     <body>
