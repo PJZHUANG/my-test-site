@@ -2229,7 +2229,7 @@ def admin_home():
             LEFT JOIN customers c ON c.email = o.customer_email
             LEFT JOIN users u ON u.username = c.assigned_to
             WHERE o.status = 'Paid'
-              AND DATE_FORMAT(o.created_at, '%Y-%m') = %s
+              AND DATE_FORMAT(o.created_at, '%%Y-%%m') = %s
               AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
             ORDER BY o.id DESC
         """, (selected_month,))
@@ -2239,7 +2239,7 @@ def admin_home():
             SELECT DATE(o.created_at) AS d, COUNT(*) AS cnt, SUM(o.total_amount) AS amt
             FROM shop_orders o
             WHERE o.status = 'Paid'
-              AND DATE_FORMAT(o.created_at, '%Y-%m') = %s
+              AND DATE_FORMAT(o.created_at, '%%Y-%%m') = %s
               AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
             GROUP BY DATE(o.created_at)
             ORDER BY d DESC
@@ -2308,7 +2308,7 @@ def admin_home():
     summary_html = ""
     if mode == 'month' and daily_summary:
         summary_rows = "".join([
-            f"<tr><td>{str(r[0])}</td><td>{r[1]} 单</td><td class='fw-bold text-success'>${float(r[2]):.2f}</td></tr>"
+            f"<tr><td>{str(r[0])}</td><td>{r[1]} 单</td><td class='fw-bold text-success'>${float(r[2] or 0):.2f}</td></tr>"
             for r in daily_summary
         ])
         summary_html = f"""
@@ -2338,45 +2338,58 @@ def admin_home():
         @keyframes orderScroll {{ 0% {{ transform: translateX(0); }} 100% {{ transform: translateX(-50%); }} }}
     </style>
 
-    <div class="row">
-        <div class="col-md-3 mb-4">
-            <div class="card border-0 shadow-sm">
-                <div class="card-body">
-                    <h5 class="fw-bold mb-3">📅 订单日期筛选</h5>
-
-                    <form method="GET" class="mb-4">
-                        <label class="form-label small fw-bold">按日查询</label>
-                        <div class="d-flex gap-2">
-                            <input type="date" name="date" class="form-control form-control-sm"
-                                   value="{selected_date}" min="{min_year}-01-01" max="{today_str}">
-                            <button type="submit" class="btn btn-primary btn-sm">查询</button>
-                        </div>
-                    </form>
-
-                    <form method="GET">
-                        <label class="form-label small fw-bold">按月查询</label>
-                        <div class="d-flex gap-2">
-                            <input type="month" name="month" class="form-control form-control-sm"
-                                   value="{selected_month}" min="{min_year}-01" max="{today_str[:7]}">
-                            <button type="submit" class="btn btn-success btn-sm">查询</button>
-                        </div>
-                    </form>
-
-                    <small class="text-muted d-block mt-3">* 可追溯最近3年订单，选择日期或月份后点击查询</small>
-                    <a href="/admin/home" class="btn btn-outline-secondary btn-sm w-100 mt-3">回到今天</a>
-                </div>
-            </div>
+    <div class="d-flex justify-content-between align-items-center mb-3 position-relative flex-wrap gap-2">
+        <div>
+            <h3 class="fw-bold mb-1">🎉 {title_prefix}已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
+            <p class="text-muted mb-0">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
         </div>
+        <div style="position: relative;">
+            <button type="button" id="dateFilterBtn" onclick="toggleDateFilter(event)" class="btn btn-outline-primary btn-sm">📅 日期筛选 ▾</button>
+            <div id="dateFilterPanel" class="card shadow border-0 p-3" style="display:none; position:absolute; right:0; top:42px; width:330px; z-index:1050;">
+                <h6 class="fw-bold mb-3">订单日期筛选</h6>
 
-        <div class="col-md-9">
-            <div class="text-center mb-4">
-                <h3 class="fw-bold">🎉 {title_prefix}已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
-                <p class="text-muted">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
+                <form method="GET" class="mb-3">
+                    <label class="form-label small fw-bold">按日查询</label>
+                    <div class="d-flex gap-2">
+                        <input type="date" name="date" class="form-control form-control-sm"
+                               value="{selected_date}" min="{min_year}-01-01" max="{today_str}">
+                        <button type="submit" class="btn btn-primary btn-sm">查询</button>
+                    </div>
+                </form>
+
+                <form method="GET" class="mb-2">
+                    <label class="form-label small fw-bold">按月查询</label>
+                    <div class="d-flex gap-2">
+                        <input type="month" name="month" class="form-control form-control-sm"
+                               value="{selected_month}" min="{min_year}-01" max="{today_str[:7]}">
+                        <button type="submit" class="btn btn-success btn-sm">查询</button>
+                    </div>
+                </form>
+
+                <small class="text-muted d-block mb-2">* 可追溯最近3年订单</small>
+                <a href="/admin/home" class="btn btn-outline-secondary btn-sm w-100">回到今天</a>
             </div>
-            {marquee_html}
-            {summary_html}
         </div>
     </div>
+
+    {marquee_html}
+    {summary_html}
+
+    <script>
+        function toggleDateFilter(e) {{
+            if (e) e.stopPropagation();
+            var panel = document.getElementById('dateFilterPanel');
+            if (!panel) return;
+            panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
+        }}
+        document.addEventListener('click', function(e) {{
+            var panel = document.getElementById('dateFilterPanel');
+            var btn = document.getElementById('dateFilterBtn');
+            if (!panel || panel.style.display !== 'block') return;
+            if (panel.contains(e.target) || (btn && btn.contains(e.target))) return;
+            panel.style.display = 'none';
+        }});
+    </script>
     """
     return render_crm_layout("首页", "homepage", content)
 def admin():
