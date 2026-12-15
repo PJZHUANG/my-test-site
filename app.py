@@ -2305,10 +2305,11 @@ def admin_home():
     else:
         marquee_html = '<div class="text-center text-muted py-5"><h5>该时间段暂无成交订单，继续加油！</h5></div>'
 
+    scroll_duration = max(30, order_count * 4)
     summary_html = ""
     if mode == 'month' and daily_summary:
         summary_rows = "".join([
-            f"<tr><td>{str(r[0])}</td><td>{r[1]} 单</td><td class='fw-bold text-success'>${float(r[2] or 0):.2f}</td></tr>"
+            f"<tr><td class='text-start'>{str(r[0])}</td><td class='text-start'>{r[1]} 单</td><td class='text-start fw-bold text-success'>${float(r[2] or 0):.2f}</td></tr>"
             for r in daily_summary
         ])
         summary_html = f"""
@@ -2317,7 +2318,7 @@ def admin_home():
             <div class="table-responsive">
                 <table class="table table-hover table-custom">
                     <thead class="table-light">
-                        <tr><th>日期</th><th>订单数</th><th>金额合计</th></tr>
+                        <tr><th class="text-start">日期</th><th class="text-start">订单数</th><th class="text-start">金额合计</th></tr>
                     </thead>
                     <tbody>{summary_rows}</tbody>
                 </table>
@@ -2331,7 +2332,7 @@ def admin_home():
     content = f"""
     <style>
         .order-marquee {{ overflow: hidden; width: 100%; position: relative; }}
-        .order-track {{ display: flex; width: max-content; animation: orderScroll 45s linear infinite; }}
+        .order-track {{ display: flex; width: max-content; animation: orderScroll {scroll_duration}s linear infinite; }}
         .order-group {{ display: flex; gap: 20px; padding-right: 20px; }}
         .order-card {{ width: 360px; flex: 0 0 360px; background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); border-left: 4px solid #1890ff; padding: 18px 20px; }}
         .order-marquee:hover .order-track {{ animation-play-state: paused; }}
@@ -2341,7 +2342,6 @@ def admin_home():
     <div class="d-flex justify-content-between align-items-center mb-3 position-relative flex-wrap gap-2">
         <div>
             <h3 class="fw-bold mb-1">🎉 {title_prefix}已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
-            <p class="text-muted mb-0">订单正在逆时针循环轮播，鼠标悬停可暂停查看</p>
         </div>
         <div style="position: relative;">
             <button type="button" id="dateFilterBtn" onclick="toggleDateFilter(event)" class="btn btn-outline-primary btn-sm">📅 日期筛选 ▾</button>
