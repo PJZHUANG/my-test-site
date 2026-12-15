@@ -98,6 +98,7 @@ def render_crm_layout(page_title, active_menu, content_html):
     <div class="sidebar">
         <a href="/admin" class="brand">QUARKTWIN CRM</a>
         <ul class="nav flex-column mt-2">
+            <li class="nav-item"><a href="/admin/home" class="nav-link {menu_class('homepage')}"><i class="bi bi-house-door"></i> 首页</a></li>
             <li class="nav-item"><a href="/admin" class="nav-link {menu_class('home')}"><i class="bi bi-speedometer2"></i> 工作台</a></li>
             <li class="nav-item"><a href="/admin/customers" class="nav-link {menu_class('customers')}"><i class="bi bi-person-lines-fill"></i> 客户管理</a></li>
             
@@ -2184,6 +2185,73 @@ def admin_customers():
     """
     return render_crm_layout("客户管理", "customers", content)
 @app.route('/admin')
+
+# ==========================================
+# 🚀 今日成交战报首页
+# ==========================================
+@app.route('/admin/home')
+def admin_home():
+    if not session.get('logged_in'):
+        return redirect(url_for('login'))
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("""
+        SELECT o.id, o.customer_email, o.total_amount, o.created_at,
+               c.id AS customer_id, c.customer_code, c.name AS customer_name,
+               c.company, c.assigned_to,
+               u.real_name AS sales_real_name, u.username AS sales_username
+        FROM shop_orders o
+        LEFT JOIN customers c ON c.email = o.customer_email
+        LEFT JOIN users u ON u.username = c.assigned_to
+        WHERE o.status = 'Paid' AND DATE(o.created_at) = CURDATE()
+        ORDER BY o.id DESC
+    """)
+    today_orders = cursor.fetchall()
+    db.close()
+
+    order_count = len(today_orders)
+    order_items_html = ""
+
+    for row in today_orders:
+        oid, email, amount, created, cid, ccode, cname, company, assigned, real_name, uname = row
+        display_code = ccode or (f"CU{cid:05d}" if cid else "未知编号")
+        customer_display = company or cname or email or "未知客户"
+        sales_display = real_name or uname or assigned or "系统"
+        try:
+            amt_display = int(round(float(amount)))
+        except:
+            amt_display = amount
+
+        order_items_html += f"""
+        <div class="col-md-6 col-lg-4 mb-3">
+            <div class="card border-0 shadow-sm h-100" style="border-left: 4px solid #1890ff;">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="badge bg-success">订单 #{oid}</span>
+                        <small class="text-muted">{str(created)[11:16]}</small>
+                    </div>
+                    <p class="mb-1 fw-bold text-dark">
+                        🎉 恭喜 <span class="text-primary">{sales_display}</span>
+                    </p>
+                    <p class="mb-1">
+                        获取客户 <span class="text-danger fw-bold">{customer_display}</span>（{display_code}）
+                    </p>
+                    <p class="mb-0 fw-bold text-success fs-5">
+                        订单：{amt_display}美元以上
+                    </p>
+                </div>
+            </div>
+        </div>
+        """
+
+    content = f"""
+    <div class="text-center mb-4">
+        <h3 class="fw-bold">🎉 今日已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
+        <p class="text-muted">每一份成交都是团队努力的结果！</p>
+    </div>
+    {f'<div class="row">{order_items_html}</div>' if order_items_html else '<div class="text-center text-muted py-5"><h5>今日暂无成交订单，继续加油！</h5></div>'}
+    """
+    return render_crm_layout("首页", "homepage", content)
 def admin():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
