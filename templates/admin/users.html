@@ -1,0 +1,87 @@
+{% extends 'admin/base.html' %}
+{% block title %}用户管理{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h5 class="m-0 fw-bold">
+        <i class="bi bi-people"></i> 用户管理
+        {% if dept_filter %}
+        <span class="badge bg-primary ms-2">当前筛选：{{ dept_filter }}</span>
+        {% endif %}
+    </h5>
+    <a href="/admin/users" class="btn btn-sm btn-outline-secondary">🔄 重置筛选</a>
+</div>
+
+<form method="POST" class="row g-2 mb-4 p-3 bg-light rounded border">
+    <div class="col-md-2">
+        <input type="text" name="username" class="form-control form-control-sm" placeholder="登录账号" required>
+    </div>
+    <div class="col-md-2">
+        <input type="text" name="password" class="form-control form-control-sm" placeholder="密码" required>
+    </div>
+    <div class="col-md-2">
+        <input type="text" name="real_name" class="form-control form-control-sm" placeholder="真实姓名">
+    </div>
+    <div class="col-md-2">
+        <input type="email" name="email" class="form-control form-control-sm" placeholder="邮箱">
+    </div>
+    <div class="col-md-1">
+        <select name="role" class="form-select form-select-sm">
+            <option value="sales">业务员</option>
+            <option value="boss">老板</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <select name="department" class="form-select form-select-sm">
+            <option value="未分组">未分组</option>
+            {% for d in depts %}
+            <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-1">
+        <button type="submit" class="btn btn-sm btn-success w-100">➕ 新增</button>
+    </div>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-custom">
+        <thead class="table-light">
+            <tr>
+                <th>用户编号</th>
+                <th>登录账号</th>
+                <th>用户昵称</th>
+                <th>邮箱</th>
+                <th>角色</th>
+                <th>所属部门</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if users %}
+                {% for u in users %}
+                <tr>
+                    <td>{{ u.id }}</td>
+                    <td><strong>{{ u.username }}</strong></td>
+                    <td>{{ u.real_name or '-' }}</td>
+                    <td>{{ u.email or '-' }}</td>
+                    <td><span class="badge bg-info text-dark">{{ u.role }}</span></td>
+                    <td><span class="badge bg-secondary">{{ u.department or '未分组' }}</span></td>
+                    <td>
+                        {% if u.username != 'boss' %}
+                        <a href="/admin/users?delete={{ u.username }}"
+                           class="btn btn-xs btn-outline-danger"
+                           onclick="return confirm('确定删除员工 {{ u.username }}？');">🗑️ 删除</a>
+                        {% else %}
+                        <span class="badge bg-warning text-dark">老板</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="7" class="text-center text-muted py-4">暂无员工数据</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

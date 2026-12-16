@@ -26,6 +26,32 @@ app = Flask(__name__)
 # ==========================================
 # 🚀 顶级 CRM 多页签母版框架（支持多开、双击关闭）
 # ==========================================
+
+# 🚀 给所有后台 Jinja 模板注入全局变量
+@app.context_processor
+def inject_admin_globals():
+    dept_tree = []
+    try:
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("SELECT id, name, parent_id FROM departments ORDER BY parent_id, id")
+        depts = cursor.fetchall()
+        db.close()
+
+        by_parent = {}
+        for d in depts:
+            by_parent.setdefault(d[2], []).append(d)
+
+        def walk(parent, level):
+            for d in by_parent.get(parent, []):
+                dept_tree.append({'id': d[0], 'name': d[1], 'level': level})
+                walk(d[0], level + 1)
+
+        walk(0, 0)
+    except Exception:
+        dept_tree = []
+
+    return dict(dept_tree=dept_tree)
 def render_crm_layout(page_title, active_menu, content_html):
     # 读取部门树
     depts_html = ""
@@ -1501,46 +1527,57 @@ def send_quote(customer_id):
 def admin_users():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
+
     db = get_db()
     cursor = db.cursor()
+
     if request.method == 'POST':
         try:
-            cursor.execute("INSERT INTO users (username, password, role, department, real_name, email) VALUES (%s,%s,%s,%s,%s,%s)", (
-                request.form['username'], request.form['password'], request.form['role'], request.form['department'],
-                request.form.get('real_name',''), request.form.get('email','')
-            ))
+            cursor.execute(
+                "INSERT INTO users (username, password, role, department, real_name, email) VALUES (%s,%s,%s,%s,%s,%s)",
+                (
+                    request.form['username'],
+                    request.form['password'],
+                    request.form['role'],
+                    request.form['department'],
+                    request.form.get('real_name', ''),
+                    request.form.get('email', '')
+                )
+            )
             db.commit()
-        except: pass
+        except Exception:
+            pass
+
     if request.args.get('delete') and request.args.get('delete') != 'boss':
         cursor.execute("DELETE FROM users WHERE username=%s", (request.args.get('delete'),))
         db.commit()
+
     dept_filter = request.args.get('dept', '')
     if dept_filter:
-        cursor.execute("SELECT id,username,role,department,real_name,email FROM users WHERE department=%s", (dept_filter,))
+        cursor.execute(
+            "SELECT id,username,role,department,real_name,email FROM users WHERE department=%s ORDER BY id",
+            (dept_filter,)
+        )
     else:
-        cursor.execute("SELECT id,username,role,department,real_name,email FROM users")
-    users = cursor.fetchall()
-    cursor.execute("SELECT name FROM departments")
+        cursor.execute("SELECT id,username,role,department,real_name,email FROM users ORDER BY id")
+
+    users = [
+        {'id': r[0], 'username': r[1], 'role': r[2], 'department': r[3], 'real_name': r[4], 'email': r[5]}
+        for r in cursor.fetchall()
+    ]
+
+    cursor.execute("SELECT name FROM departments ORDER BY name")
     depts = [d[0] for d in cursor.fetchall()]
     db.close()
-    dept_opts = "".join([f"<option value='{d}'>{d}</option>" for d in depts])
-    rows = "".join([
-        f"<tr><td>{u[0]}</td><td>{u[1]}</td><td>{u[4]}</td><td>{u[5]}</td><td><span class='badge bg-info'>{u[2]}</span></td><td>{u[3]}</td><td><a href='?delete={u[1]}' class='btn btn-xs btn-outline-danger'>删除</a></td></tr>"
-        for u in users
-    ])
-    content = f"""
-    <form method="POST" class="row g-2 mb-4 p-3 bg-light rounded">
-        <div class="col-md-2"><input name="username" class="form-control" placeholder="账号" required></div>
-        <div class="col-md-2"><input name="password" class="form-control" placeholder="密码" required></div>
-        <div class="col-md-2"><input name="real_name" class="form-control" placeholder="姓名"></div>
-        <div class="col-md-2"><input name="email" class="form-control" placeholder="邮箱"></div>
-        <div class="col-md-2"><select name="role" class="form-select"><option value="sales">业务员</option><option value="boss">老板</option></select></div>
-        <div class="col-md-2"><select name="department" class="form-select"><option value="未分组">未分组</option>{dept_opts}</select></div>
-        <div class="col-md-12"><button class="btn btn-success w-100">➕ 新增员工</button></div>
-    </form>
-    <table class="table table-hover"><thead class="table-dark"><tr><th>ID</th><th>账号</th><th>姓名</th><th>邮箱</th><th>角色</th><th>部门</th><th>操作</th></tr></thead><tbody>{rows}</tbody></table>
-    """
-    return render_crm_layout("用户管理", "users", content)
+
+    return render_template(
+        'admin/users.html',
+        page_title='用户管理',
+        active_menu='users',
+        users=users,
+        depts=depts,
+        dept_filter=dept_filter,
+    )
 @app.route('/admin/audit_logs')
 def audit_logs():
     if not session.get('logged_in') or session.get('role') != 'boss':
@@ -2074,32 +2111,43 @@ def admin_system():
 def admin_departments():
     if not session.get('logged_in') or session.get('role') != 'boss':
         return "Access Denied", 403
+
     db = get_db()
     cursor = db.cursor()
+
     if request.method == 'POST':
         try:
-            cursor.execute("INSERT INTO departments (name, parent_id) VALUES (%s,%s)", (request.form['dept_name'], request.form.get('parent_id', 0)))
+            cursor.execute(
+                "INSERT INTO departments (name, parent_id) VALUES (%s,%s)",
+                (request.form['dept_name'], request.form.get('parent_id', 0))
+            )
             db.commit()
-        except: pass
+        except Exception:
+            pass
+
     if request.args.get('delete'):
         cursor.execute("DELETE FROM departments WHERE id=%s", (request.args.get('delete'),))
         db.commit()
+
     cursor.execute("SELECT id,name,parent_id FROM departments ORDER BY parent_id,id")
-    depts = cursor.fetchall()
+    depts_raw = cursor.fetchall()
     db.close()
-    rows = "".join([
-        f"<tr><td>{d[0]}</td><td>{'&nbsp;&nbsp;' * (1 if d[2]!=0 else 0)}{'└─ ' if d[2]!=0 else '■ '}{d[1]}</td><td><a href='?delete={d[0]}' class='btn btn-xs btn-outline-danger'>删除</a></td></tr>"
-        for d in depts
-    ])
-    content = f"""
-    <form method="POST" class="row g-2 mb-4 p-3 bg-light rounded">
-        <div class="col-md-4"><input name="dept_name" class="form-control" placeholder="新部门名称" required></div>
-        <div class="col-md-4"><select name="parent_id" class="form-select"><option value="0">顶级部门</option>{''.join([f"<option value='{d[0]}'>{d[1]}</option>" for d in depts if d[2]==0])}</select></div>
-        <div class="col-md-4"><button class="btn btn-success w-100">➕ 添加部门</button></div>
-    </form>
-    <table class="table table-hover"><thead class="table-dark"><tr><th>ID</th><th>部门名称</th><th>操作</th></tr></thead><tbody>{rows}</tbody></table>
-    """
-    return render_crm_layout("部门管理", "dept", content)
+
+    departments = []
+    for d in depts_raw:
+        indent = "&nbsp;&nbsp;" * (1 if d[2] != 0 else 0)
+        prefix = "└─ " if d[2] != 0 else "■ "
+        departments.append({'id': d[0], 'display': f"{indent}{prefix}{d[1]}"})
+
+    top_depts = [{'id': d[0], 'name': d[1]} for d in depts_raw if d[2] == 0]
+
+    return render_template(
+        'admin/departments.html',
+        page_title='部门管理',
+        active_menu='dept',
+        departments=departments,
+        top_depts=top_depts,
+    )
 # ==========================================
 # 🚀 顶级客户管理系统 (CRM Client List)
 # ==========================================
@@ -2211,13 +2259,13 @@ def admin_home():
     db = get_db()
     cursor = db.cursor()
 
-    orders = []
-    daily_summary = []
+    orders_raw = []
+    daily_summary_raw = []
 
     if mode == 'month':
         try:
             datetime.strptime(selected_month, '%Y-%m')
-        except:
+        except Exception:
             selected_month = today_str[:7]
 
         cursor.execute("""
@@ -2233,7 +2281,7 @@ def admin_home():
               AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
             ORDER BY o.id DESC
         """, (selected_month,))
-        orders = cursor.fetchall()
+        orders_raw = cursor.fetchall()
 
         cursor.execute("""
             SELECT DATE(o.created_at) AS d, COUNT(*) AS cnt, SUM(o.total_amount) AS amt
@@ -2244,11 +2292,11 @@ def admin_home():
             GROUP BY DATE(o.created_at)
             ORDER BY d DESC
         """, (selected_month,))
-        daily_summary = cursor.fetchall()
+        daily_summary_raw = cursor.fetchall()
     else:
         try:
             datetime.strptime(selected_date, '%Y-%m-%d')
-        except:
+        except Exception:
             selected_date = today_str
 
         cursor.execute("""
@@ -2264,134 +2312,53 @@ def admin_home():
               AND o.created_at >= DATE_SUB(CURDATE(), INTERVAL 3 YEAR)
             ORDER BY o.id DESC
         """, (selected_date,))
-        orders = cursor.fetchall()
+        orders_raw = cursor.fetchall()
 
     db.close()
 
-    order_count = len(orders)
-    cards = ""
-
-    for row in orders:
+    orders = []
+    for row in orders_raw:
         oid, email, amount, created, cid, ccode, cname, company, assigned, real_name, uname = row
         display_code = ccode or (f"CU{cid:05d}" if cid else "未知编号")
         customer_display = company or cname or email or "未知客户"
         sales_display = real_name or uname or assigned or "系统"
         try:
             amt_display = int(round(float(amount)))
-        except:
+        except Exception:
             amt_display = amount
+        orders.append({
+            'id': oid,
+            'created': str(created)[:16],
+            'sales': sales_display,
+            'customer': customer_display,
+            'code': display_code,
+            'amount': amt_display,
+        })
 
-        cards += f"""
-        <div class="order-card">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="badge bg-success">订单 #{oid}</span>
-                <small class="text-muted">{str(created)[:16]}</small>
-            </div>
-            <p class="mb-1 fw-bold text-dark">🎉 恭喜 <span class="text-primary">{sales_display}</span></p>
-            <p class="mb-1">获取客户 <span class="text-danger fw-bold">{customer_display}</span>（{display_code}）</p>
-            <p class="mb-0 fw-bold text-success fs-5">订单：{amt_display}美元以上</p>
-        </div>
-        """
+    daily_summary = []
+    for r in daily_summary_raw:
+        daily_summary.append({'date': str(r[0]), 'count': r[1], 'amount': float(r[2] or 0)})
 
-    if cards:
-        marquee_html = f"""
-        <div class="order-marquee">
-            <div class="order-track">
-                <div class="order-group">{cards}</div>
-                <div class="order-group">{cards}</div>
-            </div>
-        </div>
-        """
-    else:
-        marquee_html = '<div class="text-center text-muted py-5"><h5>该时间段暂无成交订单，继续加油！</h5></div>'
-
+    order_count = len(orders)
     scroll_duration = max(30, order_count * 4)
-    summary_html = ""
-    if mode == 'month' and daily_summary:
-        summary_rows = "".join([
-            f"<tr><td style='text-align:left;'>{str(r[0])}</td><td style='text-align:right; font-variant-numeric: tabular-nums;'>{r[1]} 单</td><td style='text-align:right; font-weight:bold; color:#198754;'>${float(r[2] or 0):.2f}</td></tr>"
-            for r in daily_summary
-        ])
-        summary_html = f"""
-        <div class="mt-4">
-            <h5 class="fw-bold mb-3">📅 月度每日订单明细 ({selected_month})</h5>
-            <div class="table-responsive">
-                <table class="table table-hover table-custom">
-                    <thead class="table-light">
-                        <tr><th style="text-align:left;">日期</th><th style="text-align:right;">订单数</th><th style="text-align:right;">金额合计</th></tr>
-                    </thead>
-                    <tbody>{summary_rows}</tbody>
-                </table>
-            </div>
-        </div>
-        """
-
     min_year = datetime.now().year - 3
     title_prefix = f"{selected_month} 月" if mode == 'month' else f"{selected_date} "
 
-    content = f"""
-    <style>
-        .order-marquee {{ overflow: hidden; width: 100%; position: relative; }}
-        .order-track {{ display: flex; width: max-content; animation: orderScroll {scroll_duration}s linear infinite; }}
-        .order-group {{ display: flex; gap: 20px; padding-right: 20px; }}
-        .order-card {{ width: 360px; flex: 0 0 360px; background: #fff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); border-left: 4px solid #1890ff; padding: 18px 20px; }}
-        .order-marquee:hover .order-track {{ animation-play-state: paused; }}
-        @keyframes orderScroll {{ 0% {{ transform: translateX(0); }} 100% {{ transform: translateX(-50%); }} }}
-    </style>
-
-    <div class="d-flex justify-content-between align-items-center mb-3 position-relative flex-wrap gap-2">
-        <div>
-            <h3 class="fw-bold mb-1">🎉 {title_prefix}已获得 <span class="text-primary">{order_count}</span> 个订单</h3>
-        </div>
-        <div style="position: relative;">
-            <button type="button" id="dateFilterBtn" onclick="toggleDateFilter(event)" class="btn btn-outline-primary btn-sm">📅 日期筛选 ▾</button>
-            <div id="dateFilterPanel" class="card shadow border-0 p-3" style="display:none; position:absolute; right:0; top:42px; width:330px; z-index:1050;">
-                <h6 class="fw-bold mb-3">订单日期筛选</h6>
-
-                <form method="GET" class="mb-3">
-                    <label class="form-label small fw-bold">按日查询</label>
-                    <div class="d-flex gap-2">
-                        <input type="date" name="date" class="form-control form-control-sm"
-                               value="{selected_date}" min="{min_year}-01-01" max="{today_str}">
-                        <button type="submit" class="btn btn-primary btn-sm">查询</button>
-                    </div>
-                </form>
-
-                <form method="GET" class="mb-2">
-                    <label class="form-label small fw-bold">按月查询</label>
-                    <div class="d-flex gap-2">
-                        <input type="month" name="month" class="form-control form-control-sm"
-                               value="{selected_month}" min="{min_year}-01" max="{today_str[:7]}">
-                        <button type="submit" class="btn btn-success btn-sm">查询</button>
-                    </div>
-                </form>
-
-                <small class="text-muted d-block mb-2">* 可追溯最近3年订单</small>
-                <a href="/admin/home" class="btn btn-outline-secondary btn-sm w-100">回到今天</a>
-            </div>
-        </div>
-    </div>
-
-    {marquee_html}
-    {summary_html}
-
-    <script>
-        function toggleDateFilter(e) {{
-            if (e) e.stopPropagation();
-            var panel = document.getElementById('dateFilterPanel');
-            if (!panel) return;
-            panel.style.display = (panel.style.display === 'block') ? 'none' : 'block';
-        }}
-        document.addEventListener('click', function(e) {{
-            var panel = document.getElementById('dateFilterPanel');
-            var btn = document.getElementById('dateFilterBtn');
-            if (!panel || panel.style.display !== 'block') return;
-            if (panel.contains(e.target) || (btn && btn.contains(e.target))) return;
-            panel.style.display = 'none';
-        }});
-    </script>
-    """
-    return render_crm_layout("首页", "homepage", content)
+    return render_template(
+        'admin/home.html',
+        page_title='首页',
+        active_menu='homepage',
+        orders=orders,
+        daily_summary=daily_summary,
+        mode=mode,
+        selected_date=selected_date,
+        selected_month=selected_month,
+        today_str=today_str,
+        min_year=min_year,
+        order_count=order_count,
+        title_prefix=title_prefix,
+        scroll_duration=scroll_duration,
+    )
 def admin():
     if not session.get('logged_in'):
         return redirect(url_for('login'))
