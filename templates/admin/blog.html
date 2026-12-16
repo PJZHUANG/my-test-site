@@ -1,0 +1,32 @@
+{% extends 'admin/base.html' %}
+{% block title %}内容引擎{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">✍️ AI SEO 内容引擎</h5>
+
+<form method="POST" class="d-flex gap-2 mb-4">
+    <input type="text" name="topic" class="form-control" placeholder="输入文章主题 (如: How to choose STM32)" required>
+    <button type="submit" class="btn btn-primary" style="white-space: nowrap;">🚀 一键生成</button>
+</form>
+
+<div class="table-responsive">
+    <table class="table table-hover table-custom">
+        <thead class="table-light">
+            <tr><th>ID</th><th>标题</th><th>发布时间</th></tr>
+        </thead>
+        <tbody>
+            {% if posts %}
+                {% for p in posts %}
+                <tr>
+                    <td>{{ p.id }}</td>
+                    <td><a href="/blog/{{ p.id }}" target="_blank" class="text-decoration-none">{{ p.title }}</a></td>
+                    <td>{{ p.created }}</td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="3" class="text-center text-muted py-4">暂无文章</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

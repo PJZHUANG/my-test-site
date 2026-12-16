@@ -1,0 +1,24 @@
+{% extends 'admin/base.html' %}
+{% block title %}AI 邮件群发{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">📧 AI 邮件群发</h5>
+
+{% if result_message %}
+<div class="alert alert-success">{{ result_message }}</div>
+{% endif %}
+
+<div class="card shadow-sm p-4" style="max-width: 800px;">
+    <form method="POST">
+        <div class="mb-3">
+            <label class="form-label fw-bold">Subject</label>
+            <input type="text" name="subject" class="form-control" required>
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-bold">Prompt for AI</label>
+            <textarea name="prompt" class="form-control" rows="4" required></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary w-100 py-2">🚀 Generate & Send</button>
+    </form>
+</div>
+{% endblock %}

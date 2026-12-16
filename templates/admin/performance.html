@@ -1,0 +1,27 @@
+{% extends 'admin/base.html' %}
+{% block title %}销售业绩{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">🏆 销售业绩</h5>
+<div class="table-responsive">
+    <table class="table table-hover table-custom">
+        <thead class="table-light">
+            <tr><th>业务员</th><th>总客户数</th><th>成交数</th><th>转化率</th></tr>
+        </thead>
+        <tbody>
+            {% if sales_data %}
+                {% for s in sales_data %}
+                <tr>
+                    <td>{{ s.username }}</td>
+                    <td>{{ s.leads }}</td>
+                    <td class="text-success fw-bold">{{ s.closed }}</td>
+                    <td>{{ s.rate }}</td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="4" class="text-center text-muted py-4">暂无业绩数据</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

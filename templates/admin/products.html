@@ -1,0 +1,68 @@
+{% extends 'admin/base.html' %}
+{% block title %}产品管理{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h5 class="m-0 fw-bold"><i class="bi bi-box"></i> 产品管理</h5>
+</div>
+
+<div class="card mb-4 border-primary shadow-sm">
+    <div class="card-body">
+        <h6 class="text-primary fw-bold">📂 Excel 批量导入产品</h6>
+        <form action="/admin/products/bulk_upload" method="POST" enctype="multipart/form-data" class="d-flex gap-2 align-items-center">
+            <input type="file" name="excel_file" class="form-control form-control-sm w-50" accept=".xlsx, .xls" required>
+            <button type="submit" class="btn btn-primary btn-sm px-4" style="white-space: nowrap;">🚀 一键批量导入</button>
+        </form>
+        <small class="text-muted mt-2 d-block">* 表头需包含: Product Name, Model, Price, Stock</small>
+    </div>
+</div>
+
+<div class="card mb-4 shadow-sm">
+    <div class="card-body">
+        <h6 class="fw-bold">➕ 添加单个产品</h6>
+        <form action="/admin/products/add" method="POST" enctype="multipart/form-data" class="row g-2">
+            <div class="col-md-3"><input type="text" name="name" class="form-control form-control-sm" placeholder="产品名称" required></div>
+            <div class="col-md-3"><input type="text" name="model" class="form-control form-control-sm" placeholder="型号" required></div>
+            <div class="col-md-2"><input type="number" step="0.01" name="price" class="form-control form-control-sm" placeholder="价格 ($)" required></div>
+            <div class="col-md-2"><input type="number" name="stock" class="form-control form-control-sm" placeholder="库存" required></div>
+            <div class="col-md-2"><button type="submit" class="btn btn-success btn-sm w-100">添加</button></div>
+            <div class="col-md-6"><input type="text" name="description" class="form-control form-control-sm" placeholder="简短描述" required></div>
+            <div class="col-md-6"><input type="text" name="specs" class="form-control form-control-sm" placeholder='技术参数JSON 例如 {"Voltage":"3.3V"}' required></div>
+            <div class="col-md-6"><input type="file" name="product_image" class="form-control form-control-sm" accept="image/*" required></div>
+        </form>
+    </div>
+</div>
+
+<div class="table-responsive">
+    <table class="table table-hover table-custom align-middle" style="min-width: 900px;">
+        <thead class="table-light">
+            <tr>
+                <th>ID</th>
+                <th>名称</th>
+                <th>型号</th>
+                <th>价格 ($)</th>
+                <th>库存</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% if products %}
+                {% for p in products %}
+                <tr>
+                    <form action="/admin/products/edit/{{ p.id }}" method="POST">
+                        <td>{{ p.id }}</td>
+                        <td>{{ p.name }}</td>
+                        <td>{{ p.model }}</td>
+                        <td><input type="number" step="0.01" name="price" value="{{ p.price }}" class="form-control form-control-sm" style="width: 100px;" required></td>
+                        <td><input type="number" name="stock" value="{{ p.stock }}" class="form-control form-control-sm" style="width: 100px;" required></td>
+                        <td><button type="submit" class="btn btn-sm btn-primary">💾 保存修改</button></td>
+                    </form>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="6" class="text-center text-muted py-4">暂无产品</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

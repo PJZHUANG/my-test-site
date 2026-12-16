@@ -1,0 +1,59 @@
+{% extends 'admin/base.html' %}
+{% block title %}自动营销{% endblock %}
+
+{% block content %}
+<h5 class="fw-bold mb-4">🤖 自动营销任务配置</h5>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <form method="POST">
+            <div class="mb-3">
+                <label class="form-label fw-bold">1. 选择要唤醒的客户（按住 Ctrl 多选）</label>
+                <select name="target_ids" class="form-select" multiple size="5" required>
+                    {% for c in customers %}
+                    <option value="{{ c.id }}">{{ c.name }} ({{ c.email }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="row mb-3 g-2">
+                <div class="col-md-3">
+                    <label class="form-label fw-bold">2. 发送时间</label>
+                    <div class="d-flex gap-2">
+                        <input type="number" name="send_hour" class="form-control" min="0" max="23" placeholder="时" required>
+                        <input type="number" name="send_minute" class="form-control" min="0" max="59" placeholder="分" required>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-success w-100">➕ 添加任务</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<h6 class="fw-bold">当前任务列表</h6>
+<div class="table-responsive">
+    <table class="table table-hover table-custom">
+        <thead class="table-light">
+            <tr><th>发送时间</th><th>目标客户数</th><th>操作</th></tr>
+        </thead>
+        <tbody>
+            {% if campaigns %}
+                {% for c in campaigns %}
+                <tr>
+                    <td>每天 {{ '%02d:%02d'|format(c.hour, c.minute) }}</td>
+                    <td>{{ c.count }} 个客户</td>
+                    <td>
+                        <a href="/admin/marketing_automation?delete={{ c.id }}"
+                           class="btn btn-xs btn-outline-danger"
+                           onclick="return confirm('确定删除？');">删除</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            {% else %}
+                <tr><td colspan="3" class="text-center text-muted py-4">暂无任务</td></tr>
+            {% endif %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
